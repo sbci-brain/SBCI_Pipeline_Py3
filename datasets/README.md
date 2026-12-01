@@ -9,6 +9,7 @@ settings below), the input layout it expects, and the record of its validation.
 | ABCD | [`abcd/`](abcd/) | `corrected` | `profile.conf`, `profile.historical.conf` | 20261122 | validated |
 | HCP Aging / Development | [`hcp-lifespan/`](hcp-lifespan/) | `corrected` | `profile.conf`, `profile.historical.conf` | 20261122 | validated |
 | HCP Young Adult | [`hcp-ya/`](hcp-ya/) | `corrected_dwi_raw_bold` | `profile.conf` | 20261122 | validated |
+| a-ABCD (public, OpenNeuro ds004097) | [`a-abcd/`](a-abcd/) | `raw` | `profile.conf` | — | untested |
 | SMS protocol study | [`sms/`](sms/) | `corrected_dwi_raw_bold` | `profile.conf` | — | untested |
 | Any other dataset | [`generic/`](generic/) | any | `profile.conf` | — | untested |
 

@@ -189,6 +189,7 @@ validation. `sbci_local.json` names the profile to use.
 | ABCD | [`datasets/abcd/`](datasets/abcd/) | `corrected` | `profile.conf`, `profile.historical.conf` | validated on 20261122 |
 | HCP Aging / Development | [`datasets/hcp-lifespan/`](datasets/hcp-lifespan/) | `corrected` | `profile.conf`, `profile.historical.conf` | validated on 20261122 |
 | HCP Young Adult | [`datasets/hcp-ya/`](datasets/hcp-ya/) | `corrected_dwi_raw_bold` | `profile.conf` | validated on 20261122 |
+| a-ABCD, a public subject to try (OpenNeuro ds004097) | [`datasets/a-abcd/`](datasets/a-abcd/) | `raw` | `profile.conf` | untested: one session has run end to end |
 | SMS protocol study | [`datasets/sms/`](datasets/sms/) | `corrected_dwi_raw_bold` | `profile.conf` | untested |
 | Any other dataset | [`datasets/generic/`](datasets/generic/) | any | `profile.conf` | untested |
 
@@ -205,6 +206,10 @@ settings in `sbci_local.json`, and its `FMRI_TR` against the subject's TR. The r
 `warning:` line in the preflight and the job log, and the run continues: an `untested` or
 `modified` profile, shells other than the profile expects, a tensor shell outside
 b = 700–1500.
+
+**No data yet?** [`datasets/a-abcd/`](datasets/a-abcd/) fetches one session of a public
+dataset acquired with the ABCD protocol (CC0, about 0.4 GB), with pictures of what a
+finished run of it looks like.
 
 For data with no folder of its own, use [`datasets/generic/`](datasets/generic/): it takes
 the shells, the fODF model, the SH order's default and the TR from the data. It is not
@@ -227,6 +232,7 @@ diffusion stages do with them:
 | ABCD | `all` | 1000 | 500, 1000, 2000, 3000 | multi-shell multi-tissue | 8 |
 | HCP Aging / Development | `all` | 1500 | 1500, 3000 | multi-shell multi-tissue | 8 |
 | HCP Young Adult | `all` | 1000 | 1000, 2000, 3000 | multi-shell multi-tissue | 8 |
+| a-ABCD | `all` | 1000 | 500, 1000, 2000, 3000 | multi-shell multi-tissue | 8 |
 | SMS | `all` | 1000 | 1000, 2000 | multi-shell multi-tissue | 8 |
 | generic | `all` | nearest 1000, from the data | every shell in the data | by the number of shells | not set: 6 or 8 |
 | ABCD, HCP Aging / Development, historical | `explicit` | 1000; 1500 | 1000, 2000, 3000; 1500, 3000 | single-shell CSD (`ssst`) | 8 |

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from corrections.common import available_cpus, copy_or_convert, missing_commands, nonempty, pe_vector, required_file
-from workflow.planner import inventory_subject, nifti_volume_count
+from workflow.planner import inventory_subject, nifti_shape, nifti_volume_count
 
 
 def build_dwi_correction_actions(
@@ -124,11 +124,22 @@ def build_dwi_correction_actions(
     # b0_u.nii.gz surfaces at the fslmerge below rather than here. A guard
     # action cannot be added without declaring another allowlisted command for
     # this stage, which execute_workflow_stage deliberately refuses.
+    # b02b0.cnf subsamples by 2, which needs an even grid; topup stops on an odd one (ABCD's
+    # 81 slices) with "Subsampling levels incompatible with image data". b02b0_1.cnf does
+    # not subsample. The b0 pair is on the DWI's grid.
+    shape = nifti_shape(dwi)
+    topup_config = "b02b0_1.cnf" if shape is not None and any(n % 2 for n in shape) else "b02b0.cnf"
+    # eddy stops with "Data not shelled" when its own test does not see clean shells, as on
+    # the ABCD scheme (b = 500 with 6 directions beside 1000, 2000 and 3000). With several
+    # shells (b-values rounded to 100, as everywhere in the pipeline) the data are declared
+    # shelled; one shell keeps eddy's test, and the command ADNI was validated with.
+    b_values = [float(b) for b in bval.read_text(encoding="utf-8-sig").split()]
+    shelled = ["--data_is_shelled"] if len({int(round(b / 100.0)) for b in b_values if b >= 50}) > 1 else []
     actions.extend([
         [str(commands["fslmerge"]), "-t", str(synb0_out / "b0_all.nii.gz"), str(synb0_out / "b0_d_smooth.nii.gz"), str(synb0_out / "b0_u.nii.gz")],
-        [str(commands["topup"]), f"--imain={synb0_out / 'b0_all.nii.gz'}", f"--datain={acqparams}", "--config=b02b0.cnf", f"--out={out / 'topup_results'}", f"--iout={out / 'hifi_b0'}", f"--fout={out / 'field_hz'}", "--verbose"],
+        [str(commands["topup"]), f"--imain={synb0_out / 'b0_all.nii.gz'}", f"--datain={acqparams}", f"--config={topup_config}", f"--out={out / 'topup_results'}", f"--iout={out / 'hifi_b0'}", f"--fout={out / 'field_hz'}", "--verbose"],
         [str(commands["fslmaths"]), str(out / "hifi_b0"), "-Tmean", str(out / "hifi_b0")],
         [str(commands["bet"]), str(out / "hifi_b0"), str(out / "hifi_b0_brain"), "-m", "-f", "0.20"],
-        [str(commands["eddy"]), f"--imain={dwi_gz}", f"--mask={out / 'hifi_b0_brain_mask.nii.gz'}", f"--acqp={acqparams}", f"--index={out / 'index.txt'}", f"--bvecs={out / 'ap_dwi.bvec'}", f"--bvals={out / 'ap_dwi.bval'}", f"--topup={out / 'topup_results'}", "--niter=8", "--fwhm=10,8,4,2,0,0,0,0", "--repol", "--cnr_maps", f"--out={out / 'eddy_corrected_data'}", f"--nthr={available_cpus()}", "--verbose"],
+        [str(commands["eddy"]), f"--imain={dwi_gz}", f"--mask={out / 'hifi_b0_brain_mask.nii.gz'}", f"--acqp={acqparams}", f"--index={out / 'index.txt'}", f"--bvecs={out / 'ap_dwi.bvec'}", f"--bvals={out / 'ap_dwi.bval'}", f"--topup={out / 'topup_results'}", "--niter=8", "--fwhm=10,8,4,2,0,0,0,0", "--repol", "--cnr_maps", *shelled, f"--out={out / 'eddy_corrected_data'}", f"--nthr={available_cpus()}", "--verbose"],
     ])
     return actions

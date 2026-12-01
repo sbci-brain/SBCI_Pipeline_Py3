@@ -400,8 +400,19 @@ resting-state scan with its JSON. The JSON files come from the converter that ma
 NIfTI files (for example `dcm2niix`); the pipeline reads the timing and the phase-encoding
 direction from them and has no defaults for either.
 
-There is no public example subject to download yet: you need a subject of your own, or one
-from a dataset you have access to.
+**No subject of your own yet?** Fetch a public one. a-ABCD (OpenNeuro ds004097) is free
+for anyone to download, with no account and no agreement, and one session is about
+0.4 GB:
+
+```bash
+bash datasets/a-abcd/download.sh $WORK/sub-01/in
+```
+
+It prints the eight files it fetched and where it put them. The subject and session
+folders keep the dataset's own names (`sub-.../ses-01/`), which is fine: the pipeline
+takes whatever single subject is in the input folder. In step C3 use the a-ABCD row.
+[`datasets/a-abcd/`](datasets/a-abcd/README.md) shows pictures of a finished run of this
+session, to compare yours with. On 16 CPUs it took 21 hours.
 
 ### C3. Choose the profile and write `sbci_local.json`
 
@@ -414,6 +425,7 @@ data; its page says exactly which files and JSON fields it needs.
 | ABCD | [`datasets/abcd/`](datasets/abcd/README.md) | `datasets/abcd/profile.conf` | validated |
 | HCP Aging or Development | [`datasets/hcp-lifespan/`](datasets/hcp-lifespan/README.md) | `datasets/hcp-lifespan/profile.conf` | validated |
 | HCP Young Adult | [`datasets/hcp-ya/`](datasets/hcp-ya/README.md) | `datasets/hcp-ya/profile.conf` | validated |
+| a-ABCD, the public subject from C2 | [`datasets/a-abcd/`](datasets/a-abcd/README.md) | `datasets/a-abcd/profile.conf` | untested |
 | Anything else | [`datasets/generic/`](datasets/generic/README.md) | `datasets/generic/profile.conf` | untested |
 
 "Validated" means a subject of that dataset has run end to end and its numbers are on
@@ -432,13 +444,13 @@ nano $WORK/sub-01/in/sbci_local.json        # Ctrl+O then Enter saves, Ctrl+X le
 |---|---|
 | `"preprocessing_config"` | the profile from the table above |
 | `"freesurfer_license"` | the full path of your `license.txt` (`realpath <file>` prints it). A path starting with `~` does not work here. |
-| `"distortion_corrected_input"`, `"bold_topup_fieldmaps"` | the two values your dataset's page gives. They say whether your images were already corrected for distortion. For ADNI, both `false`. |
+| `"distortion_corrected_input"`, `"bold_topup_fieldmaps"` | the two values your dataset's page gives. They say whether your images were already corrected for distortion. For ADNI and a-ABCD, both `false`. |
 
 Leave the other lines as they are.
 
 ### C4. Check your diffusion scan against the settings
 
-Skip this for the four validated datasets. For anything else, two diffusion settings decide
+Skip this for the four validated datasets and for a-ABCD. For anything else, two diffusion settings decide
 whether the run can finish, and one of them is only checked hours into the run. Look at
 your b-values:
 

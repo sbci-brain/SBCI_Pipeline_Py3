@@ -182,6 +182,41 @@ class WorkflowExecutorTests(unittest.TestCase):
             out = subject / "dwi"
             self.assertIn(["/mock/bin/synb0", str(out), str(out / "synb0_output"), str(license_path)], actions)
 
+    def test_dwi_builder_gives_topup_a_config_that_fits_the_grid(self) -> None:
+        """b02b0.cnf subsamples by 2 and topup refuses it on an odd grid (ABCD: 81 slices)."""
+        import gzip
+        import struct
+        for grid, config in (((140, 140, 80), "b02b0.cnf"), ((140, 140, 81), "b02b0_1.cnf"), (None, "b02b0.cnf")):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                subject = make_raw_bids_subject(root)
+                if grid is not None:
+                    header = bytearray(348)
+                    header[:4] = struct.pack("<i", 348)
+                    header[40:56] = struct.pack("<8h", 4, *grid, 2, 1, 1, 1)
+                    with gzip.open(subject / "dwi" / "sub-001_dir-AP_dwi.nii.gz", "wb") as stream:
+                        stream.write(bytes(header))
+                license_path = root / "license.txt"
+                license_path.write_text("license", encoding="utf-8")
+                commands = command_map("fslroi", "bet", "fslmerge", "topup", "fslmaths", "eddy", "synb0")
+                actions = build_dwi_correction_actions(subject, commands, {"freesurfer_license": str(license_path)})
+                topup = next(action for action in actions if action[0] == "/mock/bin/topup")
+                self.assertIn(f"--config={config}", topup, grid)
+
+    def test_dwi_builder_declares_multi_shell_data_shelled_for_eddy(self) -> None:
+        """eddy's own test refuses the ABCD scheme ("Data not shelled"); one shell keeps the test."""
+        for bvals, declared in (("0 1000\n", False), ("0 995 1005\n", False), ("0 500 1000 2000 3000\n", True)):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                subject = make_raw_bids_subject(root)
+                (subject / "dwi" / "sub-001_dir-AP_dwi.bval").write_text(bvals, encoding="ascii")
+                license_path = root / "license.txt"
+                license_path.write_text("license", encoding="utf-8")
+                commands = command_map("fslroi", "bet", "fslmerge", "topup", "fslmaths", "eddy", "synb0")
+                actions = build_dwi_correction_actions(subject, commands, {"freesurfer_license": str(license_path)})
+                eddy = next(action for action in actions if action[0] == "/mock/bin/eddy")
+                self.assertEqual("--data_is_shelled" in eddy, declared, bvals)
+
     def test_declared_corrected_input_copies_without_running_anything(self) -> None:
         """No Synb0/topup/eddy/fugue, no phase-encoding metadata: the images are copied
         to the paths prepare_data and fsfast read, and the marker records the declaration."""
@@ -860,6 +895,7 @@ class WorkflowExecutorTests(unittest.TestCase):
         from workflow.workflow_executor import shell_warnings
         own = {
             "adni/profile.conf": ("0 1000 1000", "0 500 1000 2000"),
+            "a-abcd/profile.conf": ("0 500 1000 2000 3000",),
             "abcd/profile.conf": ("0 500 1000 2000 3000",),
             "abcd/profile.historical.conf": ("0 500 1000 2000 3000",),
             "hcp-lifespan/profile.conf": ("5 1485 1510 2980 3010",),

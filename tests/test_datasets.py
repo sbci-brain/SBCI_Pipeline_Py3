@@ -27,7 +27,7 @@ FOLDERS = sorted(path for path in DATASETS.iterdir() if path.is_dir())
 
 class DatasetFolderTests(unittest.TestCase):
     def test_every_dataset_ships_profile_description_and_record(self) -> None:
-        self.assertEqual(["abcd", "adni", "generic", "hcp-lifespan", "hcp-ya", "sms"], [path.name for path in FOLDERS])
+        self.assertEqual(["a-abcd", "abcd", "adni", "generic", "hcp-lifespan", "hcp-ya", "sms"], [path.name for path in FOLDERS])
         for folder in FOLDERS:
             with self.subTest(dataset=folder.name):
                 for name in ("profile.conf", "README.md", "validation.md"):

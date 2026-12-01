@@ -115,6 +115,48 @@ IN/
 ```
 
 Each dataset's `README.md` says which of these it needs and which JSON fields are read.
+`func/` and `fmap/` are not needed for structural connectivity alone (next section).
+
+## Structural connectivity only
+
+A subject with a T1w and a DWI but no resting-state BOLD cannot go through an ordinary run:
+the preflight stops with `Missing resting-state BOLD scan` and names this setting. To get SC
+from such a subject, ask for it under `workflow` in `sbci_local.json`:
+
+```json
+"workflow": {
+  "preprocessing_config": "datasets/generic/profile.conf",
+  "freesurfer_license": "/path/to/your/freesurfer/license.txt",
+  "sc_only": true
+}
+```
+
+| | Ordinary run | With `"sc_only": true` |
+|---|---|---|
+| Stages | all eight | six: `fmri_correction` and `fsfast` are left out, and the SBCI stage computes no FC |
+| Input | T1w, DWI, resting-state BOLD | T1w and DWI; a BOLD in the folder is not used |
+| MATLAB | needed | not needed; none is taken from the machine |
+| FreeSurfer licence | needed | needed |
+| Results in `sbci_connectome/` | SC, subcortical SC, FC | SC and subcortical SC; no `fc_avg_ico4.mat`, no `fc_ts.npz` |
+| `OUT/config/versions.json` | as described above | also `"sc_only": true` and `"functional_connectivity": false` |
+
+- The data never switch the setting on. Without it a missing BOLD stops the run.
+- It may also be set for a subject that has a BOLD, when FC is not wanted.
+- The six stages are the stages of an ordinary run, with the same commands and settings.
+  The profile's `FMRI_*` lines are not used and the subject's TR is not checked. Of a
+  profile's `INPUT_ROUTE` only the DWI part is compared with `sbci_local.json`: a profile
+  written for `corrected_dwi_raw_bold` fits a subject whose DWI was corrected upstream.
+- The preflight and the job log say that the run is SC-only. The job ends with
+  `finished=… rc=0`, as an ordinary one does.
+- `workflow.stages` still chooses a part of the run: `all`, `preprocess` or `tractography`.
+  With `fc` the job stops at its start.
+- The same `OUT` can be used with and without the setting. Submitted without it (and with
+  `workflow.stages` `all`) after an SC-only run, the job keeps the preprocessing stages
+  already done, runs the two fMRI stages, and runs the whole SBCI stage again, now with FC;
+  `fc` alone cannot be added to the results of an SC-only run. Submitted with the setting
+  after an ordinary run that stopped at `fsfast` (no MATLAB, for example), the job goes on
+  to the SBCI stage. `versions.json` describes the last job.
+- No SC-only run has a validation record yet.
 
 ## A dataset that is not listed
 

@@ -1,5 +1,6 @@
 # Sourced by the job scripts (and by the image's own run script). Every tool the pipeline runs
-# is in the sbci-full image; MATLAB, for FSFast, is the one thing taken from this machine.
+# is in the sbci-full image; MATLAB, for FSFast, is the one thing taken from this machine
+# (not for a run with workflow.sc_only, which has no fMRI stage).
 
 # Prints the container runtime the jobs use: SBCI_CONTAINER (apptainer or docker) when set, else
 # Apptainer where it is on PATH (clusters), else Docker.
@@ -37,8 +38,12 @@ in_image() {
         image=${SBCI_FULL_IMAGE:-$PIPELINE/sbci-full.sif}
         [ -s "$image" ] || { echo "ERROR: no sbci-full image at $image. Fetch it once with: bash $PIPELINE/workflow/get_image.sbatch (or set SBCI_FULL_IMAGE to a copy)." >&2; exit 2; }
     fi
-    # The image runs Linux programs, so only a Linux MATLAB can be bound into it.
-    if [ "$(uname -s)" = Linux ]; then
+    # The image runs Linux programs, so only a Linux MATLAB can be bound into it. A job script
+    # that sets SBCI_NO_MATLAB (run_subject.sbatch, for a run with workflow.sc_only) runs no
+    # FSFast: no MATLAB is looked for, bound or missed.
+    if [ -n "${SBCI_NO_MATLAB:-}" ]; then
+        :
+    elif [ "$(uname -s)" = Linux ]; then
         matlab_root=$(command -v matlab >/dev/null 2>&1 && dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")
         [ -n "$matlab_root" ] || echo "WARNING: no matlab on PATH; FSFast (the fMRI stage) needs it, so the preflight will report it missing." >&2
     else

@@ -130,7 +130,9 @@ source ~/.bashrc
 ```
 
 - MATLAB is not optional. Without it no subject finishes, the structural connectome
-  included, because the connectivity stage starts only after every earlier stage.
+  included, because the connectivity stage starts only after every earlier stage. The one
+  exception is a run for the structural connectome alone (`"sc_only"` in step C3), which
+  needs no MATLAB.
 - MATLAB runs inside the container, as your user. With a network licence, set
   `MLM_LICENSE_FILE` (for example `export MLM_LICENSE_FILE=27000@your.licence.server`)
   before the run; the job passes it on. Whether a licence tied to one computer is accepted
@@ -207,7 +209,8 @@ before any pipeline command: the jobs take both programs from the session that s
 them.
 
 R2018b is the MATLAB version the pipeline was validated with. MATLAB is not optional:
-without it no subject finishes, the structural connectome included.
+without it no subject finishes, the structural connectome included (except a run with
+`"sc_only"`, step C3).
 
 ### B3. Get a FreeSurfer licence and the pipeline
 
@@ -447,6 +450,13 @@ nano $WORK/sub-01/in/sbci_local.json        # Ctrl+O then Enter saves, Ctrl+X le
 | `"distortion_corrected_input"`, `"bold_topup_fieldmaps"` | the two values your dataset's page gives. They say whether your images were already corrected for distortion. For ADNI and a-ABCD, both `false`. |
 
 Leave the other lines as they are.
+
+If your subject has no resting-state scan, or you want the structural connectome only, add
+the line `"sc_only": true,` directly above the `"stages"` line. The run then skips the
+resting-state stages, needs no `func/` folder and no MATLAB, and produces no functional
+connectome. Without that line a subject with no resting-state scan is stopped by the
+preflight (C5), which names the line.
+[`datasets/README.md`](datasets/README.md#structural-connectivity-only) has the details.
 
 ### C4. Check your diffusion scan against the settings
 

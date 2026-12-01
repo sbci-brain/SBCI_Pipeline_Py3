@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from corrections.common import copy_or_convert, missing_commands, nonempty, pe_vector, unwarp_direction
-from workflow.planner import bold_run_tr, inventory_subject, nifti_shape, nifti_volume_count, rest_bold_runs
+from workflow.planner import (
+    SC_ONLY_HINT,
+    bold_run_tr,
+    inventory_subject,
+    nifti_shape,
+    nifti_volume_count,
+    rest_bold_runs,
+)
 
 
 def bold_epi_fieldmaps(subject: Path) -> list[tuple[Path, Any, Any]]:
@@ -74,7 +81,8 @@ def build_fmri_correction_actions(
     raw_bold = inventory["raw"].get("bold")
     metadata = inventory["rawMetadata"]["bold"]
     if not raw_bold or not nonempty(Path(raw_bold)):
-        raise RuntimeError("fMRI correction requires a non-empty resting-state BOLD BIDS input.")
+        # A job submitted without a preflight stops here; the message names the way on, as the preflight's does.
+        raise RuntimeError(f"fMRI correction requires a non-empty resting-state BOLD BIDS input. {SC_ONLY_HINT}")
     # Checked before distortion_corrected_input: SMS-style data has upstream-corrected DWI
     # but raw BOLD with its own spin-echo fieldmap pair.
     if (workflow or {}).get("bold_topup_fieldmaps") is True:

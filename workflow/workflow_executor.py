@@ -287,12 +287,32 @@ def resolve_sh_order(config: Path, parameters: Mapping[str, Any], default: int =
     return order
 
 
+def sc_only_run(workflow: Mapping[str, Any]) -> bool:
+    """workflow.sc_only: a run that makes structural connectivity only.
+
+    No fMRI stage runs (BOLD distortion correction, FSFast, SBCI's FC step), so the subject
+    needs no resting-state BOLD and the machine no MATLAB, and no FC is produced. It is
+    asked for in sbci_local.json and never inferred from the data. workflow.stages still
+    chooses the part of that run to do; "fc" is the one part an SC-only run does not have.
+    """
+    value = workflow.get("sc_only", False)
+    if not isinstance(value, bool):
+        raise RuntimeError("workflow.sc_only must be true or false.")
+    if value and workflow.get("stages") == "fc":
+        raise RuntimeError(
+            "workflow.sc_only is true, so this run produces no FC, but workflow.stages is fc. "
+            "Remove workflow.sc_only to compute FC, or choose another workflow.stages."
+        )
+    return value
+
+
 def sbci_stage_config(config: Mapping[str, Any]) -> dict[str, Any]:
     """sbci_local.json for the SBCI stage that follows a preprocessing run.
 
     The SBCI stage counts SET runs from parameters.n_runs; N_RUNS in the preprocessing
     profile fills it, and the two may not disagree (the lab's ABCD database used 3).
     """
+    sc_only = sc_only_run(config.get("workflow") or {})
     parameters = dict(config.get("parameters") or {})
     profile = profile_path((config.get("workflow") or {}).get("preprocessing_config"))
     configured = config_setting(Path(profile), "N_RUNS") if profile else None
@@ -309,6 +329,8 @@ def sbci_stage_config(config: Mapping[str, Any]) -> dict[str, Any]:
     stages = (config.get("workflow") or {}).get("stages")
     if stages in ("tractography", "fc"):  # the SBCI half a split skill asked for
         sbci["workflow"] = {"stages": stages}
+    if sc_only:  # the SBCI stage must know it too: it then needs no FSFast output and makes no FC
+        sbci.setdefault("workflow", {})["sc_only"] = True
     return sbci
 
 
@@ -358,7 +380,13 @@ def profile_mismatches(workflow: Mapping[str, Any], inventory: Mapping[str, Any]
     try:
         route = config_setting(config, "INPUT_ROUTE")
         declared = declared_input_route(workflow)
-        if route is not None and route != declared and pending & {"dwi_correction", "fmri_correction"}:
+        differs = route != declared
+        if workflow.get("sc_only") is True:
+            # No BOLD takes part in an SC-only run, and corrected and corrected_dwi_raw_bold
+            # say the same of the DWI: only raw against corrected can disagree.
+            dwi_half = {"corrected_dwi_raw_bold": "corrected"}
+            differs = dwi_half.get(route, route) != dwi_half.get(declared, declared)
+        if route is not None and differs and pending & {"dwi_correction", "fmri_correction"}:
             problems.append(
                 f"{config} is written for INPUT_ROUTE={route} input, but workflow.distortion_corrected_input and "
                 f"workflow.bold_topup_fieldmaps describe {declared} input. Use the profile for this data or correct "

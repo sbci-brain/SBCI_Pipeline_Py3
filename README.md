@@ -112,7 +112,7 @@ What the commands do:
 |---|---|
 | **Apptainer or Docker** | Every stage runs inside the image. A job is `apptainer exec` with the run's folders bound, or `docker run` as your user with the run's folders mounted at their own paths. |
 | **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261123` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images). |
-| **MATLAB** (R2018b validated, a Linux install) on `PATH` | For the FSFast stage (`selxavg3-sess`); the job binds it into the image. It is not optional: the SBCI stage runs only after every preprocessing stage, so without MATLAB no subject finishes, SC included. FreeSurfer 6's compiled `selxavg3` does not replace it (it needs MATLAB Runtime R2014a; FreeSurfer 6 ships R2012b). |
+| **MATLAB** (R2018b validated, a Linux install) on `PATH` | For the FSFast stage (`selxavg3-sess`); the job binds it into the image. It is not optional: the SBCI stage runs only after every preprocessing stage, so without MATLAB no subject finishes, SC included. FreeSurfer 6's compiled `selxavg3` does not replace it (it needs MATLAB Runtime R2014a; FreeSurfer 6 ships R2012b). The one exception is a run for SC alone (`workflow.sc_only` below), which has no fMRI stage and needs no MATLAB. |
 | **A FreeSurfer licence file** | Free from FreeSurfer's site (https://surfer.nmr.mgh.harvard.edu/registration.html); the image has none. Its path goes in `sbci_local.json`. |
 | **16 CPUs, 64 GB of memory, about 30 GB of disk per subject** | What `run_subject.sbatch` asks Slurm for, and what the validation runs used. |
 
@@ -170,6 +170,7 @@ Copy `datasets/sbci_local.example.json`:
 | `workflow.distortion_corrected_input` | `true` when DWI and BOLD were corrected upstream (ABCD, HCP). The correction stages then run no command and need no phase-encoding metadata or Synb0. |
 | `workflow.bold_topup_fieldmaps` | `true` to correct raw BOLD with the spin-echo pair in `fmap/` (two `*_epi` images with opposite `PhaseEncodingDirection` and a `TotalReadoutTime` each). It combines with an upstream-corrected DWI. Never set it for BOLD that was already corrected. |
 | `workflow.stages` | `all` (default); `preprocess` stops before the SBCI stage; `tractography` runs tractography and SC; `fc` runs FC. Earlier stages that are missing always run first. |
+| `workflow.sc_only` | `true` for structural connectivity alone, from a T1w and a DWI: the two fMRI stages and FC are left out, so no resting-state BOLD and no MATLAB are needed, and the results hold no FC. Not in the example file; add the line when you want it. Without it a subject with no BOLD is stopped by the preflight. See [`datasets/README.md`](datasets/README.md#structural-connectivity-only). |
 | `parameters.*` | Optional settings of the SBCI stage for one run: `n_runs`, `n_seed`, `steps`, `rng`, `bandwidth`, `sh_order`, `rois`. The profile normally sets these; `n_runs` may not disagree with the profile's `N_RUNS`, and the job stops at its start if it does. |
 
 `workflow/contracts/sbci.local.schema.json` lists every setting.

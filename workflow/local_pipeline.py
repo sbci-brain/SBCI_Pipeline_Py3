@@ -17,7 +17,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from workflow.planner import STAGE_ORDER, inventory_subject, looks_like_subject, plan_workflow, probe_commands
+from workflow.planner import (
+    SC_ONLY_NOTE,
+    STAGE_ORDER,
+    inventory_subject,
+    looks_like_subject,
+    plan_workflow,
+    probe_commands,
+)
 from workflow.c3_asset import AssetError, inspect_c3_asset, materialize_c3_main
 from workflow.orchestration import ORCHESTRATION_MODES, build_orchestration_plan, consume_handoff, handoff_template
 from workflow.preprocessing_executor import execute_prepare_data, source_snapshot
@@ -28,6 +35,7 @@ from workflow.workflow_executor import (
     profile_mismatches,
     profile_warnings,
     profile_path,
+    sc_only_run,
     template_problem,
 )
 
@@ -87,9 +95,11 @@ STAGE_SETS = ("all", "preprocess", "tractography", "fc")
 
 
 def requested_sbci_steps(workflow_config: dict[str, Any]) -> tuple[bool, bool]:
-    """(structural, functional) SBCI steps for workflow.stages."""
+    """(structural, functional) SBCI steps for workflow.stages. A run with workflow.sc_only
+    has no functional step, whatever the stages."""
     stages = (workflow_config or {}).get("stages", "all")
-    return stages in ("all", "tractography"), stages in ("all", "fc")
+    sc_only = (workflow_config or {}).get("sc_only") is True
+    return stages in ("all", "tractography"), stages in ("all", "fc") and not sc_only
 
 
 def load_config(input_dir: Path) -> tuple[dict[str, Any], Path | None, list[dict[str, str]]]:
@@ -110,6 +120,10 @@ def load_config(input_dir: Path) -> tuple[dict[str, Any], Path | None, list[dict
     stages = (value.get("workflow") or {}).get("stages", "all") if isinstance(value.get("workflow"), dict) else "all"
     if stages not in STAGE_SETS:
         errors.append(issue("invalid_stages", f"workflow.stages must be one of: {', '.join(STAGE_SETS)}", config_path))
+    try:
+        sc_only_run(value["workflow"] if isinstance(value.get("workflow"), dict) else {})
+    except RuntimeError as exc:
+        errors.append(issue("invalid_sc_only", str(exc), config_path))
     return value, config_path, errors
 
 
@@ -210,7 +224,9 @@ def nonempty(path: Path) -> bool:
         return False
 
 
-def inspect_subject(subject: Path) -> list[dict[str, str]]:
+def inspect_subject(subject: Path, functional: bool = True) -> list[dict[str, str]]:
+    """What an SBCI-ready subject lacks. `functional` False (an SC-only run) leaves out the
+    FSFast output, which only the FC step reads."""
     errors: list[dict[str, str]] = []
     dwi = subject / "dwi_pipeline"
     diffusion = dwi / "diffusion"
@@ -234,6 +250,8 @@ def inspect_subject(subject: Path) -> list[dict[str, str]]:
         path = fs_root / relative
         if not nonempty(path):
             errors.append(issue("missing_freesurfer_product", f"Required FreeSurfer product is missing: {relative}", path))
+    if not functional:
+        return errors
     bold = subject / "fmri" / "bold"
     runs = sorted(path for path in bold.glob("[0-9]*") if path.is_dir() and path.name.isdigit()) if bold.is_dir() else []
     if not runs:
@@ -500,8 +518,11 @@ def validate_connectivity(
     runtime_python: Path,
     structural: bool = True,
     functional: bool = True,
+    sc_only: bool = False,
 ) -> dict[str, Any]:
-    """Require parseable, non-empty SC and/or FC artifacts (the ones requested) before claiming completion."""
+    """Require parseable, non-empty SC and/or FC artifacts (the ones requested) before claiming completion.
+    `sc_only` (a run with workflow.sc_only) asks for no FC artifact and says so in the message."""
+    functional = functional and not sc_only
     bandwidth = parameters["bandwidth"]
     resolution = parameters["resolution"]
     expected = {}
@@ -600,6 +621,11 @@ print(json.dumps(summary))
         if result["ready"]
         else "Connectivity outputs failed parse, dimension, finite-value, or non-empty connectivity validation."
     )
+    if sc_only and result["ready"]:  # the message above speaks of FC, which this run does not make
+        result["message"] = (
+            "Required SC artifacts have validated ico4 dimensions, finite values, and non-empty connectivity. "
+            + SC_ONLY_NOTE
+        )
     return result
 
 
@@ -793,7 +819,8 @@ def prepare_work_tree(subject: Path, work_subject: Path) -> None:
         if source.name in generated_structure_names:
             continue
         link_path(source, target_structure / source.name, target_is_directory=source.is_dir())
-    link_directory(subject / "fmri", work_subject / "fmri")
+    if (subject / "fmri").exists():  # an SC-only run of a subject without fMRI has none: no link to nothing
+        link_directory(subject / "fmri", work_subject / "fmri")
 
 
 def run_stage(name: str, command: list[str], cwd: Path, environment: dict[str, str], logs: Path) -> dict[str, Any]:
@@ -1039,7 +1066,10 @@ def main(argv: list[str] | None = None) -> int:
     subjects = [] if mode == "self_test" else find_subjects(input_dir, requested_profile)
     subject = subjects[0] if len(subjects) == 1 else None
     active_subject = effective_work_subject(subject, output_dir) if subject is not None else None
-    inventory = inventory_subject(active_subject) if active_subject is not None else None
+    # Structural connectivity alone, asked for in the settings: the plan has no fMRI stage,
+    # readiness for SBCI needs no FSFast output, and SBCI makes no FC.
+    sc_only = workflow_config.get("sc_only") is True
+    inventory = inventory_subject(active_subject, sc_only=sc_only) if active_subject is not None else None
     preprocessing_required = mode != "self_test" and not bool(
         inventory and (inventory.get("sbciReady") or inventory.get("completedConnectivity"))
     )
@@ -1096,6 +1126,7 @@ def main(argv: list[str] | None = None) -> int:
                 distortion_corrected_input=distortion_corrected_input,
                 command_paths=workflow["runtime"]["commands"],
                 synb0_configured=synb0_configured(workflow["runtime"]),
+                sc_only=sc_only,
             )
             for message in profile_mismatches(workflow_config, inventory, workflow["plan"]):
                 workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "profile_mismatch"})
@@ -1121,7 +1152,7 @@ def main(argv: list[str] | None = None) -> int:
             workflow["executor"]["sourceSubject"] = str(subject)
             workflow["executor"]["workSubject"] = str(active_subject) if active_subject != subject else None
             if inventory["sbciReady"]:
-                subject_issues = inspect_subject(active_subject)
+                subject_issues = inspect_subject(active_subject, functional=not sc_only)
                 issues.extend(subject_issues)
             elif mode in {"quick_test", "production"}:
                 if inventory.get("completedConnectivity"):
@@ -1221,7 +1252,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
     elif not issues and mode in {"quick_test", "production"} and subject is not None:
-        stages, connectivity = execute_local(pipeline_root, active_subject, output_dir, parameters, runtime_python)
+        stages, connectivity = execute_local(pipeline_root, active_subject, output_dir, parameters, runtime_python,
+                                             functional=not sc_only)
         failed = next((row for row in stages if row["exitCode"] != 0), None)
         if failed:
             status = "failed_local_stage"
@@ -1231,6 +1263,7 @@ def main(argv: list[str] | None = None) -> int:
                 connectivity,
                 parameters,
                 runtime_python,
+                sc_only=sc_only,
             )
             if not validation.get("ready"):
                 status = "failed_output_validation"
@@ -1289,7 +1322,7 @@ def main(argv: list[str] | None = None) -> int:
                     # invocation. Re-plan from the copied work tree, but do not
                     # start the newly eligible next stage automatically.
                     active_subject = effective_work_subject(subject, output_dir)
-                    inventory = inventory_subject(active_subject)
+                    inventory = inventory_subject(active_subject, sc_only=sc_only)
                     workflow["inventory"] = inventory
                     workflow["inputRoute"]["preprocessingRequired"] = not bool(
                         inventory.get("sbciReady") or inventory.get("completedConnectivity")
@@ -1302,6 +1335,7 @@ def main(argv: list[str] | None = None) -> int:
                         distortion_corrected_input=distortion_corrected_input,
                         command_paths=workflow["runtime"]["commands"],
                         synb0_configured=synb0_configured(workflow["runtime"]),
+                        sc_only=sc_only,
                     )
                     next_after_handoff = next(
                         (row for row in workflow["plan"]["stages"] if row.get("state") != "complete"),
@@ -1374,7 +1408,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     validation = validate_connectivity(
                         connectivity, parameters,
-                        runtime_python, structural=structural, functional=functional,
+                        runtime_python, structural=structural, functional=functional, sc_only=sc_only,
                     )
                     preprocessing = {
                         "stage": "sbci",
@@ -1401,7 +1435,7 @@ def main(argv: list[str] | None = None) -> int:
                 # finished as nextStage; the handoff branch below already
                 # refreshes it, the ordinary stage path did not.
                 refreshed_subject = effective_work_subject(subject, output_dir)
-                refreshed_inventory = inventory_subject(refreshed_subject)
+                refreshed_inventory = inventory_subject(refreshed_subject, sc_only=sc_only)
                 workflow["inventory"] = refreshed_inventory
                 workflow["plan"] = plan_workflow(
                     refreshed_inventory,
@@ -1411,6 +1445,7 @@ def main(argv: list[str] | None = None) -> int:
                     distortion_corrected_input=distortion_corrected_input,
                     command_paths=workflow["runtime"]["commands"],
                     synb0_configured=synb0_configured(workflow["runtime"]),
+                    sc_only=sc_only,
                 )
                 workflow["orchestration"] = build_orchestration_plan(
                     subject,

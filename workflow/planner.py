@@ -63,6 +63,21 @@ STAGE_COMMANDS = {
     "sbci": (),
 }
 
+# The stages that exist only for FC. A run with workflow.sc_only (structural connectivity
+# only) plans neither, so it needs no resting-state BOLD and no MATLAB.
+FMRI_STAGES = ("fmri_correction", "fsfast")
+# Input issues that concern the BOLD alone; they do not block an SC-only run.
+BOLD_ISSUES = ("missing_bold_json", "invalid_bold_json", "missing_bold_tr")
+SC_ONLY_SBCI_LABEL = "Create SBCI surface structural connectivity (SC only: no FC)"
+SC_ONLY_NOTE = (
+    "SC-only run (workflow.sc_only is true): no fMRI stage runs and no functional connectivity (FC) "
+    "is produced; the results are the cortical and subcortical structural connectivity."
+)
+SC_ONLY_HINT = (
+    "For structural connectivity alone, set workflow.sc_only to true in sbci_local.json: "
+    "the run then needs no fMRI and produces no FC."
+)
+
 
 def _nonempty(path: Path) -> bool:
     try:
@@ -239,8 +254,12 @@ def looks_like_subject(path: Path) -> bool:
     )
 
 
-def inventory_subject(subject: Path) -> dict[str, Any]:
-    """Detect raw inputs and durable completion markers without changing data."""
+def inventory_subject(subject: Path, *, sc_only: bool = False) -> dict[str, Any]:
+    """Detect raw inputs and durable completion markers without changing data.
+
+    `sc_only` (workflow.sc_only) asks for structural connectivity alone: the subject is then
+    ready for SBCI without FSFast output, and SBCI is complete without an FC matrix. Without
+    it both are required, so a finished SC-only run never reads as complete with FC."""
     dwi_pipeline = subject / "dwi_pipeline"
     final_files = subject / "psc_sbci_final_files"
     structure = dwi_pipeline / "structure"
@@ -328,13 +347,15 @@ def inventory_subject(subject: Path) -> dict[str, Any]:
         ),
         "fsfast": fsfast_ready,
         "psc": psc is not None and _nonempty(psc),
-        "sbci": cortical_sc is not None and functional_fc is not None and _nonempty(cortical_sc) and _nonempty(functional_fc),
+        "sbci": cortical_sc is not None and _nonempty(cortical_sc) and (
+            sc_only or (functional_fc is not None and _nonempty(functional_fc))
+        ),
     }
     sbci_ready = (
         _nonempty(diffusion / "dti" / "fa.nii.gz")
         and completed["freesurfer"]
         and completed["fodf_tissue"]
-        and completed["fsfast"]
+        and (sc_only or completed["fsfast"])
         and _nonempty(structure / "aparc.a2009s+aseg.nii.gz")
     )
     return {
@@ -393,10 +414,15 @@ def plan_workflow(
     command_paths: dict[str, str | None] | None = None,
     distortion_corrected_input: bool = False,
     synb0_configured: bool = False,
+    sc_only: bool = False,
 ) -> dict[str, Any]:
     """Plan the stages. `distortion_corrected_input` declares that DWI and BOLD were
     corrected upstream: the two correction stages then copy rather than compute, so
-    they need no commands and no phase-encoding/readout metadata."""
+    they need no commands and no phase-encoding/readout metadata.
+
+    `sc_only` (workflow.sc_only; the inventory must be taken with it too) plans a run
+    without the FMRI_STAGES: a missing BOLD and the BOLD's sidecars block nothing, and the
+    plan says that it is SC-only. It is never inferred: without it a missing BOLD blocks."""
     correction_stages = ("dwi_correction", "fmri_correction")
     # Sidecars needed only to correct distortion; BOLD TR falls back to the NIfTI
     # header, and the fsfast pre-flight still blocks if no TR can be found.
@@ -421,6 +447,8 @@ def plan_workflow(
     rows: list[dict[str, Any]] = []
     blockers: list[dict[str, str]] = []
     selected = [stage for stage in STAGE_ORDER if stage != "psc" or run_psc]
+    if sc_only:
+        selected = [stage for stage in selected if stage not in FMRI_STAGES]
     for stage in selected:
         if completed[stage] and resume:
             state = "complete"
@@ -441,18 +469,23 @@ def plan_workflow(
                 state = "pending"
         rows.append({
             "id": stage,
-            "label": STAGE_LABELS[stage],
+            "label": SC_ONLY_SBCI_LABEL if sc_only and stage == "sbci" else STAGE_LABELS[stage],
             "state": state,
             "missingCommands": missing_commands,
         })
     for key, label in (("t1", "T1w anatomical scan"), ("dwi", "DWI scan"), ("bold", "resting-state BOLD scan")):
+        if key == "bold" and sc_only:
+            continue
         if raw[key] is None and not inventory["sbciReady"] and not completed["sbci"]:
-            blockers.append({"stage": "input", "message": f"Missing {label}."})
+            # The setting is named, never assumed: an absent BOLD alone does not make a run SC-only.
+            hint = f" {SC_ONLY_HINT}" if key == "bold" else ""
+            blockers.append({"stage": "input", "message": f"Missing {label}.{hint}"})
     if not inventory["sbciReady"] and not completed["sbci"]:
         blockers.extend(
             {"stage": "input", "message": row["message"], "code": row["code"]}
             for row in inventory.get("inputIssues", [])
             if not (distortion_corrected_input and row["code"] in correction_only_issues)
+            and not (sc_only and row["code"] in BOLD_ISSUES)
         )
     if (
         require_distortion_correction and not distortion_corrected_input and not synb0_configured
@@ -462,7 +495,7 @@ def plan_workflow(
             "stage": "dwi_correction",
             "message": "A Synb0-DISCO image and a readable FreeSurfer license are required for single-direction ADNI DWI.",
         })
-    return {
+    plan = {
         "readyToRun": not blockers,
         "runPsc": run_psc,
         "resume": resume,
@@ -472,3 +505,6 @@ def plan_workflow(
         "blockers": blockers,
         "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
     }
+    if sc_only:  # only an SC-only plan carries these: an ordinary plan is what it always was
+        plan.update(scOnly=True, scOnlyNote=SC_ONLY_NOTE)
+    return plan

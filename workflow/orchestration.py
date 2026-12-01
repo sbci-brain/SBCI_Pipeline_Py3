@@ -388,6 +388,9 @@ def build_orchestration_plan(
     next_stage = next((row for row in stages if isinstance(row, dict) and row.get("state") != "complete"), None)
     stage_id = next_stage.get("id") if isinstance(next_stage, dict) else None
     providers = [dict(row) for row in STAGE_PROVIDERS.get(str(stage_id), ())]
+    roles = list(STAGE_REQUIRED_ROLES.get(str(stage_id), ()))
+    if isinstance(workflow_plan, Mapping) and workflow_plan.get("scOnly"):  # an SC-only plan makes no FC
+        roles = [role for role in roles if role != "functionalConnectome"]
     handoff_validation: dict[str, Any] | None = None
     if manifest_path is not None:
         loaded, load_issues = load_handoff(manifest_path)
@@ -451,7 +454,7 @@ def build_orchestration_plan(
         "sharedWorkDir": str(shared.resolve()) if shared is not None else None,
         "nextStage": stage_id,
         "candidateProviders": providers,
-        "requiredArtifactRoles": list(STAGE_REQUIRED_ROLES.get(str(stage_id), ())),
+        "requiredArtifactRoles": roles,
         "handoffManifest": str(manifest_path) if manifest_path is not None else None,
         "handoffValidation": handoff_validation,
         "handoffConsumptionRequested": consume_requested,

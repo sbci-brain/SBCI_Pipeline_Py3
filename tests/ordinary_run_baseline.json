@@ -1,0 +1,2995 @@
+{
+ "driver": {
+  "executor": {
+   "eligible": true,
+   "implementedStages": [
+    "dwi_correction",
+    "fmri_correction",
+    "prepare_data",
+    "t1_dwi_registration",
+    "freesurfer",
+    "fodf_tissue",
+    "fsfast",
+    "psc",
+    "sbci"
+   ],
+   "nextStage": {
+    "id": "dwi_correction",
+    "label": "Correct DWI distortion, eddy currents, and motion",
+    "missingCommands": [],
+    "state": "pending"
+   },
+   "requested": false,
+   "requiresApproval": true,
+   "requiresMode": "preprocess",
+   "sourceSubject": "<ROOT>/driver/in/sub-001",
+   "workSubject": null
+  },
+  "exitCode": 0,
+  "inputRoute": {
+   "existingProductsValidatedBeforeRun": false,
+   "normalizedProfile": "auto",
+   "preprocessingRequired": true,
+   "requestedProfile": "auto",
+   "resolvedProfile": "raw_bids",
+   "selectedSubject": "<ROOT>/driver/in/sub-001"
+  },
+  "issues": [],
+  "orchestration": {
+   "action": "Run one candidate producer skill, save outputs in the shared directory, then create and validate a handoff manifest.",
+   "automaticSkillInvocation": false,
+   "candidateProviders": [
+    {
+     "compatibility": "candidate",
+     "skill": "FSL"
+    },
+    {
+     "compatibility": "candidate",
+     "skill": "Brain MRI Data Preprocessing Pipelines"
+    }
+   ],
+   "environmentPolicy": "Each producer keeps its own environment/container; only declared read-only artifacts cross the boundary.",
+   "handoffConsumptionRequested": false,
+   "handoffManifest": null,
+   "handoffValidation": null,
+   "invocationReason": "Wanda confirms sequential skills can share outputs, but no documented cross-skill invocation API has been provided.",
+   "mode": "manual_shared_artifacts",
+   "nextStage": "dwi_correction",
+   "requiredArtifactRoles": [
+    "correctedDwi",
+    "rotatedBvec",
+    "bval",
+    "fieldHz",
+    "hifiB0"
+   ],
+   "sharedWorkDir": null,
+   "state": "external_skill_candidate"
+  },
+  "orchestration when SBCI is next": {
+   "action": "Run SBCI in its isolated environment after approval and metadata validation.",
+   "automaticSkillInvocation": false,
+   "candidateProviders": [
+    {
+     "compatibility": "native",
+     "skill": "SBCI HPC-first pipeline skill"
+    }
+   ],
+   "environmentPolicy": "Each producer keeps its own environment/container; only declared read-only artifacts cross the boundary.",
+   "handoffConsumptionRequested": false,
+   "handoffManifest": null,
+   "handoffValidation": null,
+   "invocationReason": "Wanda confirms sequential skills can share outputs, but no documented cross-skill invocation API has been provided.",
+   "mode": "manual_shared_artifacts",
+   "nextStage": "sbci",
+   "requiredArtifactRoles": [
+    "structuralConnectome",
+    "functionalConnectome"
+   ],
+   "sharedWorkDir": null,
+   "state": "sbci_ready"
+  },
+  "plan": {
+   "blockers": [],
+   "distortionCorrectedInput": false,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": true,
+   "requireDistortionCorrection": true,
+   "resume": true,
+   "runPsc": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ],
+   "warnings": []
+  },
+  "status": "completed_local_workflow_plan"
+ },
+ "job script": {
+  "after the stop": {
+   "driverCalls": [
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "sbci_input",
+     "mode": "preprocess",
+     "output": "sbci_output",
+     "sc_only": false,
+     "stages": "all"
+    }
+   ],
+   "errors": [],
+   "exitCode": 0,
+   "printed": [
+    "host=<HOST> job=none pipeline=<TEMP>/pipeline stages=all started=<TIME>",
+    "=== preprocessing call 1 <TIME> ===",
+    "completed_preprocessing_stage fsfast complete sbci",
+    "=== SBCI <TIME> ===",
+    "completed_official_runtime sbci complete sbci",
+    "<a listed file> fc_avg_ico4.mat",
+    "<a listed file> smoothed_sc_avg_0.005_ico4.mat",
+    "<a listed file> sub_sc_avg_0.005_ico4.mat",
+    "The sbci analysis package is not installed: no .h5 files or QC page (the .mat results are complete).",
+    "finished=<TIME> rc=0"
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": {
+    "container": "pretended-image",
+    "container_version": "pretended-image",
+    "dataset_name": "ADNI",
+    "profile": "datasets/adni/profile.conf",
+    "profile_status": "validated",
+    "stages": "all"
+   }
+  },
+  "preflight": {
+   "driverCalls": [
+    {
+     "input": "inspect_input",
+     "mode": "inspect",
+     "output": "inspect",
+     "sc_only": false,
+     "stages": "all"
+    }
+   ],
+   "errors": [],
+   "exitCode": 0,
+   "printed": [
+    "status completed_local_workflow_plan readyToRun True",
+    "  dwi_correction         pending ",
+    "  fmri_correction        pending ",
+    "  prepare_data           pending ",
+    "  t1_dwi_registration    pending ",
+    "  freesurfer             pending ",
+    "  fodf_tissue            pending ",
+    "  fsfast                 pending ",
+    "  sbci                   pending "
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": null
+  },
+  "preprocess only": {
+   "driverCalls": [
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "preprocess"
+    }
+   ],
+   "errors": [],
+   "exitCode": 0,
+   "printed": [
+    "host=<HOST> job=none pipeline=<TEMP>/pipeline stages=preprocess started=<TIME>",
+    "=== preprocessing call 1 <TIME> ===",
+    "completed_preprocessing_stage dwi_correction complete fmri_correction",
+    "=== preprocessing call 2 <TIME> ===",
+    "completed_preprocessing_stage fmri_correction complete prepare_data",
+    "=== preprocessing call 3 <TIME> ===",
+    "completed_preprocessing_stage prepare_data complete t1_dwi_registration",
+    "=== preprocessing call 4 <TIME> ===",
+    "completed_preprocessing_stage t1_dwi_registration complete freesurfer",
+    "=== preprocessing call 5 <TIME> ===",
+    "completed_preprocessing_stage freesurfer complete fodf_tissue",
+    "=== preprocessing call 6 <TIME> ===",
+    "completed_preprocessing_stage fodf_tissue complete fsfast",
+    "=== preprocessing call 7 <TIME> ===",
+    "completed_preprocessing_stage fsfast complete sbci",
+    "preprocessing complete; SBCI not requested (workflow.stages=preprocess). finished=<TIME> rc=0"
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": {
+    "container": "pretended-image",
+    "container_version": "pretended-image",
+    "dataset_name": "ADNI",
+    "profile": "datasets/adni/profile.conf",
+    "profile_status": "validated",
+    "stages": "preprocess"
+   }
+  },
+  "run": {
+   "driverCalls": [
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "sbci_input",
+     "mode": "preprocess",
+     "output": "sbci_output",
+     "sc_only": false,
+     "stages": "all"
+    }
+   ],
+   "errors": [],
+   "exitCode": 0,
+   "printed": [
+    "host=<HOST> job=none pipeline=<TEMP>/pipeline stages=all started=<TIME>",
+    "=== preprocessing call 1 <TIME> ===",
+    "completed_preprocessing_stage dwi_correction complete fmri_correction",
+    "=== preprocessing call 2 <TIME> ===",
+    "completed_preprocessing_stage fmri_correction complete prepare_data",
+    "=== preprocessing call 3 <TIME> ===",
+    "completed_preprocessing_stage prepare_data complete t1_dwi_registration",
+    "=== preprocessing call 4 <TIME> ===",
+    "completed_preprocessing_stage t1_dwi_registration complete freesurfer",
+    "=== preprocessing call 5 <TIME> ===",
+    "completed_preprocessing_stage freesurfer complete fodf_tissue",
+    "=== preprocessing call 6 <TIME> ===",
+    "completed_preprocessing_stage fodf_tissue complete fsfast",
+    "=== preprocessing call 7 <TIME> ===",
+    "completed_preprocessing_stage fsfast complete sbci",
+    "=== SBCI <TIME> ===",
+    "completed_official_runtime sbci complete sbci",
+    "<a listed file> fc_avg_ico4.mat",
+    "<a listed file> smoothed_sc_avg_0.005_ico4.mat",
+    "<a listed file> sub_sc_avg_0.005_ico4.mat",
+    "The sbci analysis package is not installed: no .h5 files or QC page (the .mat results are complete).",
+    "finished=<TIME> rc=0"
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": {
+    "container": "pretended-image",
+    "container_version": "pretended-image",
+    "dataset_name": "ADNI",
+    "profile": "datasets/adni/profile.conf",
+    "profile_status": "validated",
+    "stages": "all"
+   }
+  },
+  "run again": {
+   "driverCalls": [
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "sbci_input",
+     "mode": "preprocess",
+     "output": "sbci_output",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "sbci_input",
+     "mode": "preprocess",
+     "output": "sbci_output",
+     "sc_only": false,
+     "stages": "all"
+    }
+   ],
+   "errors": [],
+   "exitCode": 0,
+   "printed": [
+    "host=<HOST> job=none pipeline=<TEMP>/pipeline stages=all started=<TIME>",
+    "=== SBCI <TIME> ===",
+    "completed_official_runtime sbci complete sbci",
+    "<a listed file> fc_avg_ico4.mat",
+    "<a listed file> smoothed_sc_avg_0.005_ico4.mat",
+    "<a listed file> sub_sc_avg_0.005_ico4.mat",
+    "The sbci analysis package is not installed: no .h5 files or QC page (the .mat results are complete).",
+    "finished=<TIME> rc=0"
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": {
+    "container": "pretended-image",
+    "container_version": "pretended-image",
+    "dataset_name": "ADNI",
+    "profile": "datasets/adni/profile.conf",
+    "profile_status": "validated",
+    "stages": "all"
+   }
+  },
+  "stopped at fsfast": {
+   "driverCalls": [
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    },
+    {
+     "input": "IN",
+     "mode": "preprocess",
+     "output": "OUT",
+     "sc_only": false,
+     "stages": "all"
+    }
+   ],
+   "errors": [
+    "STOPPED: preprocessing call 7 failed (rc=1); see the issue above and <OUT>/logs/."
+   ],
+   "exitCode": 1,
+   "printed": [
+    "host=<HOST> job=none pipeline=<TEMP>/pipeline stages=all started=<TIME>",
+    "=== preprocessing call 1 <TIME> ===",
+    "completed_preprocessing_stage dwi_correction complete fmri_correction",
+    "=== preprocessing call 2 <TIME> ===",
+    "completed_preprocessing_stage fmri_correction complete prepare_data",
+    "=== preprocessing call 3 <TIME> ===",
+    "completed_preprocessing_stage prepare_data complete t1_dwi_registration",
+    "=== preprocessing call 4 <TIME> ===",
+    "completed_preprocessing_stage t1_dwi_registration complete freesurfer",
+    "=== preprocessing call 5 <TIME> ===",
+    "completed_preprocessing_stage freesurfer complete fodf_tissue",
+    "=== preprocessing call 6 <TIME> ===",
+    "completed_preprocessing_stage fodf_tissue complete fsfast",
+    "=== preprocessing call 7 <TIME> ===",
+    "failed_preprocessing_stage fsfast failed_command fsfast"
+   ],
+   "sbciStageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "versions": {
+    "container": "pretended-image",
+    "container_version": "pretended-image",
+    "dataset_name": "ADNI",
+    "profile": "datasets/adni/profile.conf",
+    "profile_status": "validated",
+    "stages": "all"
+   }
+  }
+ },
+ "plans": {
+  "corrected input": {
+   "blockers": [],
+   "distortionCorrectedInput": true,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": true,
+   "requireDistortionCorrection": true,
+   "resume": true,
+   "runPsc": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  },
+  "final sc alone": {
+   "completed": {
+    "dwi_correction": false,
+    "fmri_correction": false,
+    "fodf_tissue": false,
+    "freesurfer": false,
+    "fsfast": false,
+    "prepare_data": false,
+    "psc": false,
+    "sbci": false,
+    "t1_dwi_registration": false
+   },
+   "inputLevel": "preprocessed_or_raw",
+   "plan": {
+    "readyToRun": false,
+    "stages": [
+     [
+      "dwi_correction",
+      "blocked"
+     ],
+     [
+      "fmri_correction",
+      "blocked"
+     ],
+     [
+      "prepare_data",
+      "blocked"
+     ],
+     [
+      "t1_dwi_registration",
+      "blocked"
+     ],
+     [
+      "freesurfer",
+      "blocked"
+     ],
+     [
+      "fodf_tissue",
+      "blocked"
+     ],
+     [
+      "fsfast",
+      "blocked"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   }
+  },
+  "final sc and fc": {
+   "completed": {
+    "dwi_correction": false,
+    "fmri_correction": false,
+    "fodf_tissue": false,
+    "freesurfer": false,
+    "fsfast": false,
+    "prepare_data": false,
+    "psc": false,
+    "sbci": true,
+    "t1_dwi_registration": false
+   },
+   "inputLevel": "completed_connectivity",
+   "plan": {
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "complete"
+     ],
+     [
+      "fsfast",
+      "complete"
+     ],
+     [
+      "sbci",
+      "complete"
+     ]
+    ]
+   }
+  },
+  "inventory": {
+   "completed": {
+    "dwi_correction": false,
+    "fmri_correction": false,
+    "fodf_tissue": false,
+    "freesurfer": false,
+    "fsfast": false,
+    "prepare_data": false,
+    "psc": false,
+    "sbci": false,
+    "t1_dwi_registration": false
+   },
+   "completedConnectivity": false,
+   "completedConnectivityRoot": null,
+   "inputIssues": [],
+   "inputLevel": "preprocessed_or_raw",
+   "pscReady": false,
+   "raw": {
+    "bold": "<ROOT>/plans/in/sub-001/func/sub-001_task-rest_bold.nii",
+    "dwi": "<ROOT>/plans/in/sub-001/dwi/sub-001_dwi.nii",
+    "t1": "<ROOT>/plans/in/sub-001/anat/sub-001_T1w.nii"
+   },
+   "rawMetadata": {
+    "bold": {
+     "echoTime": null,
+     "effectiveEchoSpacing": 0.0005,
+     "manufacturer": null,
+     "manufacturersModelName": null,
+     "modality": "bold",
+     "phaseEncodingDirection": "j-",
+     "repetitionTime": 3.0,
+     "repetitionTimeSource": "json",
+     "sliceTimingPresent": false,
+     "totalReadoutTime": null
+    },
+    "dwi": {
+     "echoTime": null,
+     "effectiveEchoSpacing": null,
+     "manufacturer": null,
+     "manufacturersModelName": null,
+     "modality": "dwi",
+     "phaseEncodingDirection": "j-",
+     "repetitionTime": null,
+     "sliceTimingPresent": false,
+     "totalReadoutTime": 0.05
+    },
+    "gradientCounts": {
+     "bvals": 31,
+     "bvecs": 31,
+     "consistent": true
+    }
+   },
+   "sbciReady": false,
+   "sidecars": {
+    "boldJson": "<ROOT>/plans/in/sub-001/func/sub-001_task-rest_bold.json",
+    "dwiBval": "<ROOT>/plans/in/sub-001/dwi/sub-001_dwi.bval",
+    "dwiBvec": "<ROOT>/plans/in/sub-001/dwi/sub-001_dwi.bvec",
+    "dwiJson": "<ROOT>/plans/in/sub-001/dwi/sub-001_dwi.json",
+    "t1Json": null
+   },
+   "subject": "<ROOT>/plans/in/sub-001"
+  },
+  "no bold": {
+   "other blockers": [],
+   "readyToRun": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  },
+  "no commands": {
+   "blockers": [
+    {
+     "message": "Missing commands: apptainer, topup, eddy, bet, fslroi, fslmerge, fslmaths",
+     "stage": "dwi_correction"
+    },
+    {
+     "message": "Missing commands: bet, flirt, fugue, fslmaths, fslmerge, topup, applytopup",
+     "stage": "fmri_correction"
+    },
+    {
+     "message": "Missing commands: mrconvert, scil_gradients_convert, scil_gradients_modify_axes",
+     "stage": "prepare_data"
+    },
+    {
+     "message": "Missing commands: bet, mrcalc, dwinormalise, mrthreshold, fslmaths, N4BiasFieldCorrection, antsBrainExtraction.sh, antsRegistration, antsApplyTransforms, scil_dwi_extract_b0, scil_dwi_apply_bias_field, scil_volume_crop, scil_volume_resample, scil_denoising_nlmeans, scil_dwi_extract_shell, scil_dti_metrics",
+     "stage": "t1_dwi_registration"
+    },
+    {
+     "message": "Missing commands: recon-all, mri_convert, mrconvert, antsApplyTransforms",
+     "stage": "freesurfer"
+    },
+    {
+     "message": "Missing commands: fast, scil_frf_ssst, scil_fodf_ssst, scil_frf_msmt, scil_fodf_msmt, scil_fodf_max_in_ventricles, scil_fodf_metrics",
+     "stage": "fodf_tissue"
+    },
+    {
+     "message": "Missing commands: preproc-sess, fcseed-config, fcseed-sess, mkanalysis-sess, selxavg3-sess, matlab",
+     "stage": "fsfast"
+    },
+    {
+     "message": "A Synb0-DISCO image and a readable FreeSurfer license are required for single-direction ADNI DWI.",
+     "stage": "dwi_correction"
+    }
+   ],
+   "distortionCorrectedInput": false,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": false,
+   "requireDistortionCorrection": true,
+   "resume": true,
+   "runPsc": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [
+      "apptainer",
+      "topup",
+      "eddy",
+      "bet",
+      "fslroi",
+      "fslmerge",
+      "fslmaths"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [
+      "bet",
+      "flirt",
+      "fugue",
+      "fslmaths",
+      "fslmerge",
+      "topup",
+      "applytopup"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [
+      "mrconvert",
+      "scil_gradients_convert",
+      "scil_gradients_modify_axes"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [
+      "bet",
+      "mrcalc",
+      "dwinormalise",
+      "mrthreshold",
+      "fslmaths",
+      "N4BiasFieldCorrection",
+      "antsBrainExtraction.sh",
+      "antsRegistration",
+      "antsApplyTransforms",
+      "scil_dwi_extract_b0",
+      "scil_dwi_apply_bias_field",
+      "scil_volume_crop",
+      "scil_volume_resample",
+      "scil_denoising_nlmeans",
+      "scil_dwi_extract_shell",
+      "scil_dti_metrics"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [
+      "recon-all",
+      "mri_convert",
+      "mrconvert",
+      "antsApplyTransforms"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [
+      "fast",
+      "scil_frf_ssst",
+      "scil_fodf_ssst",
+      "scil_frf_msmt",
+      "scil_fodf_msmt",
+      "scil_fodf_max_in_ventricles",
+      "scil_fodf_metrics"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [
+      "preproc-sess",
+      "fcseed-config",
+      "fcseed-sess",
+      "mkanalysis-sess",
+      "selxavg3-sess",
+      "matlab"
+     ],
+     "state": "blocked"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  },
+  "no resume": {
+   "blockers": [],
+   "distortionCorrectedInput": false,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": true,
+   "requireDistortionCorrection": true,
+   "resume": false,
+   "runPsc": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  },
+  "ready": {
+   "blockers": [],
+   "distortionCorrectedInput": false,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": true,
+   "requireDistortionCorrection": true,
+   "resume": true,
+   "runPsc": false,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  },
+  "with psc": {
+   "blockers": [],
+   "distortionCorrectedInput": false,
+   "note": "PSC is an optional companion branch; SBCI does not consume the PSC connectome.",
+   "readyToRun": true,
+   "requireDistortionCorrection": true,
+   "resume": true,
+   "runPsc": true,
+   "stages": [
+    {
+     "id": "dwi_correction",
+     "label": "Correct DWI distortion, eddy currents, and motion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fmri_correction",
+     "label": "Correct BOLD susceptibility distortion",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "prepare_data",
+     "label": "Reorient images and gradients",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "t1_dwi_registration",
+     "label": "Register T1 to DWI and calculate diffusion tensors",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "freesurfer",
+     "label": "Reconstruct cortical surfaces with FreeSurfer",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fodf_tissue",
+     "label": "Create tissue maps and estimate fODF",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "fsfast",
+     "label": "Clean and project resting-state fMRI with FSFast",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "psc",
+     "label": "Create the optional PSC atlas connectome",
+     "missingCommands": [],
+     "state": "pending"
+    },
+    {
+     "id": "sbci",
+     "label": "Create SBCI surface structural and functional connectivity",
+     "missingCommands": [],
+     "state": "pending"
+    }
+   ]
+  }
+ },
+ "route corrected": {
+  "inventoryAfterPreprocessing": {
+   "completed": {
+    "dwi_correction": true,
+    "fmri_correction": true,
+    "fodf_tissue": true,
+    "freesurfer": true,
+    "fsfast": true,
+    "prepare_data": true,
+    "psc": false,
+    "sbci": false,
+    "t1_dwi_registration": true
+   },
+   "completedConnectivity": false,
+   "inputLevel": "sbci_ready",
+   "pscReady": true,
+   "sbciReady": true
+  },
+  "plans": {
+   "after fsfast": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "complete"
+     ],
+     [
+      "fsfast",
+      "complete"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before dwi_correction": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "pending"
+     ],
+     [
+      "fmri_correction",
+      "pending"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fmri_correction": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "pending"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fodf_tissue": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before freesurfer": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fsfast": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "complete"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before prepare_data": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before t1_dwi_registration": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   }
+  },
+  "stages": {
+   "dwi_correction": {
+    "actionFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "commands": [],
+    "distortionCorrectedInput": true,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [],
+    "state": "complete"
+   },
+   "fmri_correction": {
+    "actionFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "commands": [],
+    "distortionCorrectedInput": true,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [],
+    "state": "complete"
+   },
+   "fodf_tissue": {
+    "actionFingerprint": "3cc98afe53021e725b644bff3302a5cdef3c1d2ae4bae2648071326a89e0cce7",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step4_fodf_estimation.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step4_fodf_estimation.sh"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf",
+       "SH_ORDER": "6"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "freesurfer": {
+    "actionFingerprint": "08b70a1f2f085950a3f415b5d9aa85ec5634c766e76beef989add86276d5a345",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step3_t1_freesurfer.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step3_t1_freesurfer.sh"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "fsfast": {
+    "actionFingerprint": "52324bbb16d610b575c60a3f951d09b9b6469f44536ca61aebbbcbaa2b645843",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step5_fmri.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step5_fmri.sh"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+       "FMRI_NSKIP": "4",
+       "FMRI_TR": "3",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "prepare_data": {
+    "actionFingerprint": "f30a05cef89a07a84a869abbb8735d4c957dde44379665a917081b6626288f33",
+    "commands": [
+     [
+      "/mock/bin/mrconvert",
+      "<ROOT>/corrected/out/files/preprocessing_work/sub-001/anat/sub-001_T1w.nii",
+      "-stride",
+      "1,2,3",
+      "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline/t1.nii.gz",
+      "-force"
+     ],
+     [
+      "/mock/bin/mrconvert",
+      "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data.nii.gz",
+      "-stride",
+      "1,2,3,4",
+      "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline/data.nii.gz",
+      "-force"
+     ],
+     [
+      "/mock/bin/scil_gradients_convert",
+      "--input_fsl",
+      "dwi_pipeline/grad.bval",
+      "dwi_pipeline/grad.bvec",
+      "dwi_pipeline/encoding",
+      "-f"
+     ],
+     [
+      "/mock/bin/scil_gradients_modify_axes",
+      "dwi_pipeline/encoding.b",
+      "dwi_pipeline/encoding_x.b",
+      "-1",
+      "2",
+      "3",
+      "-f"
+     ],
+     [
+      "/mock/bin/scil_gradients_convert",
+      "--input_mrtrix",
+      "dwi_pipeline/encoding_x.b",
+      "dwi_pipeline/flip_x",
+      "-f"
+     ]
+    ],
+    "distortionCorrectedInput": null,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/mrconvert",
+       "<ROOT>/corrected/out/files/preprocessing_work/sub-001/anat/sub-001_T1w.nii",
+       "-stride",
+       "1,2,3",
+       "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline/t1.nii.gz",
+       "-force"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/mrconvert",
+       "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data.nii.gz",
+       "-stride",
+       "1,2,3,4",
+       "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline/data.nii.gz",
+       "-force"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_convert",
+       "--input_fsl",
+       "dwi_pipeline/grad.bval",
+       "dwi_pipeline/grad.bvec",
+       "dwi_pipeline/encoding",
+       "-f"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_modify_axes",
+       "dwi_pipeline/encoding.b",
+       "dwi_pipeline/encoding_x.b",
+       "-1",
+       "2",
+       "3",
+       "-f"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_convert",
+       "--input_mrtrix",
+       "dwi_pipeline/encoding_x.b",
+       "dwi_pipeline/flip_x",
+       "-f"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     }
+    ],
+    "state": "complete"
+   },
+   "t1_dwi_registration": {
+    "actionFingerprint": "587c3dc9347dbb2a5907f5d5eea11c341c426694e173af93d2b710870fca7637",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step2_t1_dwi_registration.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step2_t1_dwi_registration.sh"
+      ],
+      "cwd": "<ROOT>/corrected/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/corrected/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   }
+  }
+ },
+ "route raw": {
+  "inventoryAfterPreprocessing": {
+   "completed": {
+    "dwi_correction": true,
+    "fmri_correction": true,
+    "fodf_tissue": true,
+    "freesurfer": true,
+    "fsfast": true,
+    "prepare_data": true,
+    "psc": false,
+    "sbci": false,
+    "t1_dwi_registration": true
+   },
+   "completedConnectivity": false,
+   "inputLevel": "sbci_ready",
+   "pscReady": true,
+   "sbciReady": true
+  },
+  "plans": {
+   "after fsfast": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "complete"
+     ],
+     [
+      "fsfast",
+      "complete"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before dwi_correction": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "pending"
+     ],
+     [
+      "fmri_correction",
+      "pending"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fmri_correction": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "pending"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fodf_tissue": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before freesurfer": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before fsfast": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "complete"
+     ],
+     [
+      "freesurfer",
+      "complete"
+     ],
+     [
+      "fodf_tissue",
+      "complete"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before prepare_data": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "pending"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   },
+   "before t1_dwi_registration": {
+    "blockers": [],
+    "readyToRun": true,
+    "stages": [
+     [
+      "dwi_correction",
+      "complete"
+     ],
+     [
+      "fmri_correction",
+      "complete"
+     ],
+     [
+      "prepare_data",
+      "complete"
+     ],
+     [
+      "t1_dwi_registration",
+      "pending"
+     ],
+     [
+      "freesurfer",
+      "pending"
+     ],
+     [
+      "fodf_tissue",
+      "pending"
+     ],
+     [
+      "fsfast",
+      "pending"
+     ],
+     [
+      "sbci",
+      "pending"
+     ]
+    ]
+   }
+  },
+  "stages": {
+   "dwi_correction": {
+    "actionFingerprint": "048dec56aff253f3415e863962a996c832b78bc36f8817ca0851d45581499fce",
+    "commands": [
+     [
+      "/mock/bin/fslroi",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.nii.gz",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/b0.nii.gz",
+      "0",
+      "1"
+     ],
+     [
+      "/mock/bin/bet",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/T1.nii.gz",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/t1_bet.nii.gz",
+      "-R",
+      "-f",
+      "0.35",
+      "-m"
+     ],
+     [
+      "/mock/bin/synb0",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output",
+      "<ROOT>/license.txt"
+     ],
+     [
+      "/mock/bin/fslmerge",
+      "-t",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_all.nii.gz",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_d_smooth.nii.gz",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_u.nii.gz"
+     ],
+     [
+      "/mock/bin/topup",
+      "--imain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_all.nii.gz",
+      "--datain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/acqparams.txt",
+      "--config=b02b0.cnf",
+      "--out=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/topup_results",
+      "--iout=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+      "--fout=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/field_hz",
+      "--verbose"
+     ],
+     [
+      "/mock/bin/fslmaths",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+      "-Tmean",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0"
+     ],
+     [
+      "/mock/bin/bet",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0_brain",
+      "-m",
+      "-f",
+      "0.20"
+     ],
+     [
+      "/mock/bin/eddy",
+      "--imain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.nii.gz",
+      "--mask=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0_brain_mask.nii.gz",
+      "--acqp=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/acqparams.txt",
+      "--index=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/index.txt",
+      "--bvecs=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.bvec",
+      "--bvals=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.bval",
+      "--topup=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/topup_results",
+      "--niter=8",
+      "--fwhm=10,8,4,2,0,0,0,0",
+      "--repol",
+      "--cnr_maps",
+      "--out=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data",
+      "--nthr=<CPUS>",
+      "--verbose"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/fslroi",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.nii.gz",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/b0.nii.gz",
+       "0",
+       "1"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/bet",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/T1.nii.gz",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/t1_bet.nii.gz",
+       "-R",
+       "-f",
+       "0.35",
+       "-m"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/synb0",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output",
+       "<ROOT>/license.txt"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/fslmerge",
+       "-t",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_all.nii.gz",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_d_smooth.nii.gz",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_u.nii.gz"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/topup",
+       "--imain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/synb0_output/b0_all.nii.gz",
+       "--datain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/acqparams.txt",
+       "--config=b02b0.cnf",
+       "--out=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/topup_results",
+       "--iout=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+       "--fout=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/field_hz",
+       "--verbose"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/fslmaths",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+       "-Tmean",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/bet",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0_brain",
+       "-m",
+       "-f",
+       "0.20"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/eddy",
+       "--imain=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.nii.gz",
+       "--mask=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0_brain_mask.nii.gz",
+       "--acqp=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/acqparams.txt",
+       "--index=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/index.txt",
+       "--bvecs=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.bvec",
+       "--bvals=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/ap_dwi.bval",
+       "--topup=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/topup_results",
+       "--niter=8",
+       "--fwhm=10,8,4,2,0,0,0,0",
+       "--repol",
+       "--cnr_maps",
+       "--out=<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data",
+       "--nthr=<CPUS>",
+       "--verbose"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     }
+    ],
+    "state": "complete"
+   },
+   "fmri_correction": {
+    "actionFingerprint": "8e21fa799d0e5ad1ac6e4d9e385a0309ab066de8cfb631f64f0772c106f58900",
+    "commands": [
+     [
+      "/mock/bin/fslmaths",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold.nii.gz",
+      "-Tmean",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz"
+     ],
+     [
+      "/mock/bin/bet",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold_brain.nii.gz",
+      "-m",
+      "-f",
+      "0.30"
+     ],
+     [
+      "/mock/bin/flirt",
+      "-in",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0.nii.gz",
+      "-ref",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+      "-out",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_in_fmri_space.nii.gz",
+      "-omat",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_to_fmri.mat",
+      "-dof",
+      "6",
+      "-cost",
+      "normcorr",
+      "-searchrx",
+      "-10",
+      "10",
+      "-searchry",
+      "-10",
+      "10",
+      "-searchrz",
+      "-10",
+      "10"
+     ],
+     [
+      "/mock/bin/flirt",
+      "-in",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/field_hz.nii.gz",
+      "-ref",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+      "-out",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_hz_fmri.nii.gz",
+      "-init",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_to_fmri.mat",
+      "-applyxfm",
+      "-interp",
+      "trilinear"
+     ],
+     [
+      "/mock/bin/fslmaths",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_hz_fmri.nii.gz",
+      "-s",
+      "1.5",
+      "-mul",
+      "6.283185307179586",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_rads_fmri_smooth.nii.gz"
+     ],
+     [
+      "/mock/bin/fugue",
+      "--loadfmap=<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_rads_fmri_smooth.nii.gz",
+      "--dwell=0.0005",
+      "-i",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold.nii.gz",
+      "--mask=<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold_brain_mask.nii.gz",
+      "--unwarpdir=y-",
+      "-u",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold_distcorr.nii.gz",
+      "--verbose"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/fslmaths",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold.nii.gz",
+       "-Tmean",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/bet",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold_brain.nii.gz",
+       "-m",
+       "-f",
+       "0.30"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/flirt",
+       "-in",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/hifi_b0.nii.gz",
+       "-ref",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+       "-out",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_in_fmri_space.nii.gz",
+       "-omat",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_to_fmri.mat",
+       "-dof",
+       "6",
+       "-cost",
+       "normcorr",
+       "-searchrx",
+       "-10",
+       "10",
+       "-searchry",
+       "-10",
+       "10",
+       "-searchrz",
+       "-10",
+       "10"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/flirt",
+       "-in",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/field_hz.nii.gz",
+       "-ref",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold.nii.gz",
+       "-out",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_hz_fmri.nii.gz",
+       "-init",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/b0_to_fmri.mat",
+       "-applyxfm",
+       "-interp",
+       "trilinear"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/fslmaths",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_hz_fmri.nii.gz",
+       "-s",
+       "1.5",
+       "-mul",
+       "6.283185307179586",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_rads_fmri_smooth.nii.gz"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/fugue",
+       "--loadfmap=<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/field_rads_fmri_smooth.nii.gz",
+       "--dwell=0.0005",
+       "-i",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold.nii.gz",
+       "--mask=<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/mean_bold_brain_mask.nii.gz",
+       "--unwarpdir=y-",
+       "-u",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/fmri/bold_distcorr.nii.gz",
+       "--verbose"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     }
+    ],
+    "state": "complete"
+   },
+   "fodf_tissue": {
+    "actionFingerprint": "3cc98afe53021e725b644bff3302a5cdef3c1d2ae4bae2648071326a89e0cce7",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step4_fodf_estimation.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step4_fodf_estimation.sh"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf",
+       "SH_ORDER": "6"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "freesurfer": {
+    "actionFingerprint": "08b70a1f2f085950a3f415b5d9aa85ec5634c766e76beef989add86276d5a345",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step3_t1_freesurfer.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step3_t1_freesurfer.sh"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "fsfast": {
+    "actionFingerprint": "52324bbb16d610b575c60a3f951d09b9b6469f44536ca61aebbbcbaa2b645843",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step5_fmri.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step5_fmri.sh"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+       "FMRI_NSKIP": "4",
+       "FMRI_TR": "3",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   },
+   "prepare_data": {
+    "actionFingerprint": "1df2db086dbc0b38636977b020e66885b397d0914e1e44c74d87fa841388cece",
+    "commands": [
+     [
+      "/mock/bin/mrconvert",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/anat/sub-001_T1w.nii",
+      "-stride",
+      "1,2,3",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline/t1.nii.gz",
+      "-force"
+     ],
+     [
+      "/mock/bin/mrconvert",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data.nii.gz",
+      "-stride",
+      "1,2,3,4",
+      "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline/data.nii.gz",
+      "-force"
+     ],
+     [
+      "/mock/bin/scil_gradients_convert",
+      "--input_fsl",
+      "dwi_pipeline/grad.bval",
+      "dwi_pipeline/grad.bvec",
+      "dwi_pipeline/encoding",
+      "-f"
+     ],
+     [
+      "/mock/bin/scil_gradients_modify_axes",
+      "dwi_pipeline/encoding.b",
+      "dwi_pipeline/encoding_x.b",
+      "-1",
+      "2",
+      "3",
+      "-f"
+     ],
+     [
+      "/mock/bin/scil_gradients_convert",
+      "--input_mrtrix",
+      "dwi_pipeline/encoding_x.b",
+      "dwi_pipeline/flip_x",
+      "-f"
+     ]
+    ],
+    "distortionCorrectedInput": null,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/mrconvert",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/anat/sub-001_T1w.nii",
+       "-stride",
+       "1,2,3",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline/t1.nii.gz",
+       "-force"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/mrconvert",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi/eddy_corrected_data.nii.gz",
+       "-stride",
+       "1,2,3,4",
+       "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline/data.nii.gz",
+       "-force"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_convert",
+       "--input_fsl",
+       "dwi_pipeline/grad.bval",
+       "dwi_pipeline/grad.bvec",
+       "dwi_pipeline/encoding",
+       "-f"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_modify_axes",
+       "dwi_pipeline/encoding.b",
+       "dwi_pipeline/encoding_x.b",
+       "-1",
+       "2",
+       "3",
+       "-f"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     },
+     {
+      "argv": [
+       "/mock/bin/scil_gradients_convert",
+       "--input_mrtrix",
+       "dwi_pipeline/encoding_x.b",
+       "dwi_pipeline/flip_x",
+       "-f"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+      "settings": {}
+     }
+    ],
+    "state": "complete"
+   },
+   "t1_dwi_registration": {
+    "actionFingerprint": "587c3dc9347dbb2a5907f5d5eea11c341c426694e173af93d2b710870fca7637",
+    "commands": [
+     [
+      "/mock/bin/bash",
+      "<PIPELINE>/preprocessing/preproc_step2_t1_dwi_registration.sh"
+     ]
+    ],
+    "distortionCorrectedInput": false,
+    "markerFingerprintIsOfItsCommands": true,
+    "sourceFingerprint": "8311e8ad910c3f9bd46711e1714a396cddf63d3e3da5bd69a3909fa302300211",
+    "started": [
+     {
+      "argv": [
+       "/mock/bin/bash",
+       "<PIPELINE>/preprocessing/preproc_step2_t1_dwi_registration.sh"
+      ],
+      "cwd": "<ROOT>/raw/out/files/preprocessing_work/sub-001/dwi_pipeline",
+      "settings": {
+       "CYBERNEURO_WORK_SUBJECT": "<ROOT>/raw/out/files/preprocessing_work/sub-001",
+       "FS_LICENSE": "<ROOT>/license.txt",
+       "SBCI_CONFIG": "<PIPELINE>/datasets/adni/profile.conf"
+      }
+     }
+    ],
+    "state": "complete"
+   }
+  }
+ },
+ "sbci": {
+  "all": {
+   "asksFor": {
+    "expected": {
+     "functionalMat": "<ROOT>/sbci/sbci_all/files/work/sub-001/dwi_pipeline/sbci_connectome/fc_avg_ico4.mat",
+     "structuralMat": "<ROOT>/sbci/sbci_all/files/work/sub-001/dwi_pipeline/sbci_connectome/smoothed_sc_avg_0.005_ico4.mat",
+     "structuralSparse": "<ROOT>/sbci/sbci_all/files/work/sub-001/dwi_pipeline/sbci_connectome/smoothed_sc_avg_0.005_ico4.npz",
+     "subcorticalStructural": "<ROOT>/sbci/sbci_all/files/work/sub-001/dwi_pipeline/sbci_connectome/sub_sc_avg_0.005_ico4.mat"
+    },
+    "message": "One or more required connectivity outputs are missing or empty.",
+    "ready": false
+   },
+   "functional": true,
+   "generatedConfig": "# Generated by the SBCI workflow for the SBCI stage (pipeline/sbci_step*.sh).\nDATASET_NAME=SBCI\nDTI_BVALS=(0 1000)\nFODF_BVALS=(0 1000)\nCONCON_PATH='<ROOT>/sbci/sbci_all/files/runtime_assets/concon'\nOUTPUT_PATH='<ROOT>/sbci/sbci_all/files/grid'\nREFDIR='<PIPELINE>/data/fsaverage'\nN_RUNS=4\nN_SEED=1000\nSTEPS=75\nRNG=1234\nBANDWIDTH=0.005\nRESOLUTION='ico4'\nROIS=(4 8 10 11 12 13 17 18 26 43 47 49 50 51 52 53 54 58 16)\n",
+   "keepExistingTree": false,
+   "stageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "started": [
+    [
+     "step2_prepare",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step2_prepare_set.sh"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step3_set_1",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "1"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step3_set_2",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "2"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step3_set_3",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "3"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step3_set_4",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "4"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step4_surfaces",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step4_process_surfaces.sh"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step5_structural",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step5_structural.sh"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ],
+    [
+     "step6_functional",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step6_functional.sh"
+     ],
+     "<ROOT>/sbci/sbci_all/files/work/sub-001"
+    ]
+   ],
+   "structural": true
+  },
+  "fc": {
+   "asksFor": {
+    "expected": {
+     "functionalMat": "<ROOT>/sbci/sbci_fc/files/work/sub-001/dwi_pipeline/sbci_connectome/fc_avg_ico4.mat"
+    },
+    "message": "One or more required connectivity outputs are missing or empty.",
+    "ready": false
+   },
+   "functional": true,
+   "generatedConfig": "# Generated by the SBCI workflow for the SBCI stage (pipeline/sbci_step*.sh).\nDATASET_NAME=SBCI\nDTI_BVALS=(0 1000)\nFODF_BVALS=(0 1000)\nCONCON_PATH='<ROOT>/sbci/sbci_fc/files/runtime_assets/concon'\nOUTPUT_PATH='<ROOT>/sbci/sbci_fc/files/grid'\nREFDIR='<PIPELINE>/data/fsaverage'\nN_RUNS=4\nN_SEED=1000\nSTEPS=75\nRNG=1234\nBANDWIDTH=0.005\nRESOLUTION='ico4'\nROIS=(4 8 10 11 12 13 17 18 26 43 47 49 50 51 52 53 54 58 16)\n",
+   "keepExistingTree": true,
+   "stageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0",
+    "workflow": {
+     "stages": "fc"
+    }
+   },
+   "started": [
+    [
+     "step6_functional",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step6_functional.sh"
+     ],
+     "<ROOT>/sbci/sbci_fc/files/work/sub-001"
+    ]
+   ],
+   "structural": false
+  },
+  "preprocess": {
+   "asksFor": {
+    "expected": null,
+    "message": null,
+    "ready": null
+   },
+   "functional": false,
+   "generatedConfig": "# Generated by the SBCI workflow for the SBCI stage (pipeline/sbci_step*.sh).\nDATASET_NAME=SBCI\nDTI_BVALS=(0 1000)\nFODF_BVALS=(0 1000)\nCONCON_PATH='<ROOT>/sbci/sbci_preprocess/files/runtime_assets/concon'\nOUTPUT_PATH='<ROOT>/sbci/sbci_preprocess/files/grid'\nREFDIR='<PIPELINE>/data/fsaverage'\nN_RUNS=4\nN_SEED=1000\nSTEPS=75\nRNG=1234\nBANDWIDTH=0.005\nRESOLUTION='ico4'\nROIS=(4 8 10 11 12 13 17 18 26 43 47 49 50 51 52 53 54 58 16)\n",
+   "keepExistingTree": true,
+   "stageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0"
+   },
+   "started": [],
+   "structural": false
+  },
+  "stageConfig of an empty configuration": {
+   "approved": true,
+   "mode": "preprocess",
+   "schema_version": "1.0"
+  },
+  "tractography": {
+   "asksFor": {
+    "expected": {
+     "structuralMat": "<ROOT>/sbci/sbci_tractography/files/work/sub-001/dwi_pipeline/sbci_connectome/smoothed_sc_avg_0.005_ico4.mat",
+     "structuralSparse": "<ROOT>/sbci/sbci_tractography/files/work/sub-001/dwi_pipeline/sbci_connectome/smoothed_sc_avg_0.005_ico4.npz",
+     "subcorticalStructural": "<ROOT>/sbci/sbci_tractography/files/work/sub-001/dwi_pipeline/sbci_connectome/sub_sc_avg_0.005_ico4.mat"
+    },
+    "message": "One or more required connectivity outputs are missing or empty.",
+    "ready": false
+   },
+   "functional": false,
+   "generatedConfig": "# Generated by the SBCI workflow for the SBCI stage (pipeline/sbci_step*.sh).\nDATASET_NAME=SBCI\nDTI_BVALS=(0 1000)\nFODF_BVALS=(0 1000)\nCONCON_PATH='<ROOT>/sbci/sbci_tractography/files/runtime_assets/concon'\nOUTPUT_PATH='<ROOT>/sbci/sbci_tractography/files/grid'\nREFDIR='<PIPELINE>/data/fsaverage'\nN_RUNS=4\nN_SEED=1000\nSTEPS=75\nRNG=1234\nBANDWIDTH=0.005\nRESOLUTION='ico4'\nROIS=(4 8 10 11 12 13 17 18 26 43 47 49 50 51 52 53 54 58 16)\n",
+   "keepExistingTree": false,
+   "stageConfig": {
+    "approved": true,
+    "mode": "preprocess",
+    "parameters": {
+     "n_runs": 4
+    },
+    "schema_version": "1.0",
+    "workflow": {
+     "stages": "tractography"
+    }
+   },
+   "started": [
+    [
+     "step2_prepare",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step2_prepare_set.sh"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step3_set_1",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "1"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step3_set_2",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "2"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step3_set_3",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "3"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step3_set_4",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step3_run_set.sh",
+      "4"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step4_surfaces",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step4_process_surfaces.sh"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ],
+    [
+     "step5_structural",
+     [
+      "bash",
+      "<PIPELINE>/pipeline/sbci_step5_structural.sh"
+     ],
+     "<ROOT>/sbci/sbci_tractography/files/work/sub-001"
+    ]
+   ],
+   "structural": true
+  }
+ }
+}

@@ -8,7 +8,9 @@
 # then the SBCI stage, all inside the sbci-full image (FSL, ANTs, MRtrix3, FreeSurfer, Synb0,
 # both Python environments). The one thing taken from this machine is MATLAB (R2018b
 # validated), which FSFast, the fMRI stage, runs: have `matlab` on PATH (on a cluster, e.g.
-# `module load apptainer matlab` before submitting; Slurm passes PATH on to the job).
+# `module load apptainer matlab` before submitting; Slurm passes PATH on to the job). A run
+# for structural connectivity alone ("sc_only": true under "workflow" in sbci_local.json) has
+# no fMRI stage: it needs no resting-state BOLD and no MATLAB, and produces no FC.
 # Needs Apptainer (clusters, Linux, WSL) or Docker, and the image (workflow/get_image.sbatch,
 # once). Apptainer is used where it is on PATH; SBCI_CONTAINER=docker or =apptainer chooses.
 # Start it with submit.sh (sbatch where there is Slurm, a background job elsewhere):
@@ -62,6 +64,10 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PIPELINE=${SBCI_PIPELINE:-$here}
 [ -f "$PIPELINE/workflow/submit.sh" ] || { echo "ERROR: cannot find the pipeline folder; start this job with workflow/submit.sh, which sets SBCI_PIPELINE." >&2; exit 2; }
 source "$PIPELINE/workflow/runtime_env.sh"
+# A run with workflow.sc_only takes no MATLAB from this machine. Read here without Python, which
+# this machine may not have; the pipeline reads the setting itself, inside the image.
+SBCI_NO_MATLAB=""
+grep -Eq '"sc_only"[[:space:]]*:[[:space:]]*true' "$IN/sbci_local.json" && SBCI_NO_MATLAB=1
 # Outside the image this script runs again inside it, seeing the run's folders, the subject
 # data and every file or folder sbci_local.json names (the licence, the profile).
 # ponytail: paths split on spaces.
@@ -108,24 +114,35 @@ except RuntimeError as exc:
     sys.exit(f"ERROR: {exc}")
 json.dump(sbci, open(sys.argv[2], "w"), indent=2)
 PY
+# workflow.sc_only: "sc_only" for a run that makes structural connectivity only (no fMRI stage,
+# no FC), else empty. The call above has stopped the job if the setting is not true or false.
+SC_ONLY=$(python3 -c 'import json, sys; print("sc_only" if (json.load(open(sys.argv[1])).get("workflow") or {}).get("sc_only") is True else "")' "$IN/sbci_local.json")
 
-if [ -n "$INSPECT" ]; then
-    SCRATCH="$OUT/inspect_input"
-    mkdir -p "$SCRATCH"
-    for subject in "$IN"/*/; do ln -sfn "${subject%/}" "$SCRATCH/$(basename "$subject")"; done
-    python3 - "$IN/sbci_local.json" "$SCRATCH/sbci_local.json" <<'PY'
+# plan_only OUTPUT_DIR LOG_NAME: one call in mode "inspect" on this run's subject and settings.
+# It plans and runs no stage; its manifest goes to OUTPUT_DIR.
+plan_only() {
+    local scratch="$OUT/inspect_input" subject
+    mkdir -p "$scratch"
+    for subject in "$IN"/*/; do ln -sfn "${subject%/}" "$scratch/$(basename "$subject")"; done
+    python3 - "$IN/sbci_local.json" "$scratch/sbci_local.json" <<'PY'
 import json, sys
 config = json.load(open(sys.argv[1]))
 config.update(mode="inspect", approved=False)
 json.dump(config, open(sys.argv[2], "w"), indent=2)
 PY
-    python3 run_pipeline.py --input "$SCRATCH" --output "$OUT/inspect" > "$OUT/logs/inspect.json" 2> "$OUT/logs/inspect.err"
+    python3 run_pipeline.py --input "$scratch" --output "$1" > "$OUT/logs/$2.json" 2> "$OUT/logs/$2.err"
+}
+
+if [ -n "$INSPECT" ]; then
+    plan_only "$OUT/inspect" inspect
     rc=$?
     python3 - "$OUT/inspect/local_adapter_manifest.json" <<'PY' || exit 1
 import json, sys
 m = json.load(open(sys.argv[1]))
 plan = (m.get("workflow") or {}).get("plan") or {}
 print("status", m.get("status"), "readyToRun", plan.get("readyToRun"))
+if plan.get("scOnly"):
+    print(" ", plan.get("scOnlyNote"))
 for s in plan.get("stages", []):
     missing = s.get("missingCommands") or []
     print(f"  {s['id']:<22} {s.get('state')}", "MISSING: " + " ".join(missing) if missing else "")
@@ -140,7 +157,7 @@ PY
     exit "$rc"
 fi
 
-echo "host=$(hostname) job=${SLURM_JOB_ID:-none} pipeline=$PIPELINE stages=$STAGES started=$(date -Is)"
+echo "host=$(hostname) job=${SLURM_JOB_ID:-none} pipeline=$PIPELINE stages=$STAGES${SC_ONLY:+ sc_only=true} started=$(date -Is)"
 # The saved configuration, next to the outputs, so the run can be repeated.
 mkdir -p "$OUT/config"
 cp "$IN/sbci_local.json" "$OUT/config/sbci_local.json"
@@ -154,12 +171,15 @@ PIPELINE_VERSION="$(basename "$PIPELINE")@$(find run_pipeline.py pipeline prepro
 printf '{"pipeline": "%s", "pipeline_version": "%s", "container": "%s", "container_version": "%s", "stages": "%s"}\n' \
     "$PIPELINE" "$PIPELINE_VERSION" "$SIF" "$CONTAINER_VERSION" "$STAGES" > "$OUT/config/versions.json"
 # Which profile, its DATASET_NAME, and whether a validation record covers it
-# (validated, untested or modified: datasets/README.md).
-python3 - "$IN/sbci_local.json" "$OUT/config/versions.json" <<'PY'
+# (validated, untested or modified: datasets/README.md). An SC-only run also says that it is
+# one and that it produces no FC; an ordinary run's record has neither entry.
+python3 - "$IN/sbci_local.json" "$OUT/config/versions.json" "$SC_ONLY" <<'PY'
 import json, sys
 from workflow.workflow_executor import profile_record
 versions = json.load(open(sys.argv[2]))
 versions.update(profile_record((json.load(open(sys.argv[1])).get("workflow") or {}).get("preprocessing_config")))
+if sys.argv[3]:
+    versions.update(sc_only=True, functional_connectivity=False)
 json.dump(versions, open(sys.argv[2], "w"))
 PY
 
@@ -176,15 +196,17 @@ for w in plan.get("warnings") or []:
 PY
 }
 
-# Prints "<status> <stage> <state> <next pending stage>" from a run's manifest.
+# Prints "<status> <stage> <state> <next pending stage>" from a run's manifest, and a fifth
+# word, sc_only, when its plan is that of an SC-only run.
 summary() {
     python3 - "$1" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 w = m.get("workflow") or {}
 e = w.get("execution") or {}
-nxt = next((s["id"] for s in (w.get("plan") or {}).get("stages", []) if s.get("state") != "complete"), "")
-print(m.get("status"), e.get("stage"), e.get("state"), nxt or "-")
+plan = w.get("plan") or {}
+nxt = next((s["id"] for s in plan.get("stages", []) if s.get("state") != "complete"), "")
+print(m.get("status"), e.get("stage"), e.get("state"), nxt or "-", *(["sc_only"] if plan.get("scOnly") else []))
 for i in m.get("issues", []):
     print("  issue:", i.get("code"), i.get("message", "")[:300])
 PY
@@ -192,7 +214,16 @@ PY
 
 # Preprocessing stages, one per call, until the next stage is SBCI.
 next=""
-[ -s "$OUT/local_adapter_manifest.json" ] && next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')
+if [ -s "$OUT/local_adapter_manifest.json" ]; then
+    # A manifest left by a job with the other workflow.sc_only setting plans other stages (an
+    # SC-only plan has no fMRI stage), so its next stage does not hold for this job. Plan again
+    # first, running nothing: a preprocessing call is never made when the next stage is SBCI.
+    if [ "$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $5}')" != "$SC_ONLY" ]; then
+        echo "=== workflow.sc_only differs from the last job in this folder: planning again $(date -Is) ==="
+        plan_only "$OUT" replan
+    fi
+    next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')
+fi
 for i in $(seq 1 10); do
     [ "$next" = sbci ] && break
     echo "=== preprocessing call $i $(date -Is) ==="
@@ -224,6 +255,9 @@ PATH="$(dirname "$SBCI_CORE_PY"):$PATH" "$SBCI_CORE_PY" \
 rc=$?
 summary "$OUT/sbci_output/local_adapter_manifest.json"
 ls -la "$OUT/sbci_output/files/work/$SUBJ/dwi_pipeline/sbci_connectome/" 2>/dev/null | grep -E "\.mat$"
+# An SC-only run whose SBCI stage completed says in plain words that it is whole without FC.
+[ -n "$SC_ONLY" ] && summary "$OUT/sbci_output/local_adapter_manifest.json" | head -1 | grep -q "^completed_official_runtime sbci complete " \
+    && echo "SC-only run (workflow.sc_only): the structural connectivity above is the whole result; no FC was asked for and none was produced."
 # Optional: with the `sbci` analysis package installed (or its source folder named in
 # SBCI_ANALYSIS_PACKAGE), also write its .h5 files and QC page. The pipeline's own results are
 # the .mat files listed above and need no such package.

@@ -287,7 +287,8 @@ class LocalPipelineTests(unittest.TestCase):
             inventory = {"raw": {"t1": "t1", "dwi": "dwi", "bold": "bold"}, "completed": {},
                          "sbciReady": False, "pscReady": False,
                          "rawMetadata": {"bold": {"repetitionTime": 3.0}}}
-            for mode, approved, corrected in (("inspect", False, False), ("preprocess", True, False), ("inspect", False, True)):
+            for mode, approved, corrected in (("inspect", False, False), ("preprocess", True, False),
+                                              ("inspect", False, True), ("preprocess", True, True)):
                 with self.subTest(mode=mode, corrected=corrected):
                     output_dir = root / f"{mode}-{corrected}"
                     state = output_dir / "files" / "preprocessing_work" / "state"
@@ -314,21 +315,44 @@ class LocalPipelineTests(unittest.TestCase):
                         mock.patch.object(local_pipeline, "plan_workflow", return_value=plan),
                         mock.patch.object(local_pipeline, "probe_commands", return_value={"commands": COMMANDS_FOR_PREPROCESS_TEST}),
                         mock.patch.object(local_pipeline, "runtime_probe", return_value={"ready": True}),
-                        mock.patch.object(local_pipeline, "execute_prepare_data") as prepare,
+                        mock.patch.object(local_pipeline, "execute_prepare_data",
+                                          return_value={"stage": "prepare_data", "state": "complete"}) as prepare,
                         mock.patch.object(local_pipeline, "execute_workflow_stage_safely") as execute,
                     ):
                         local_pipeline.main(["--input", str(input_dir), "--output", str(output_dir)])
-                    prepare.assert_not_called()
                     execute.assert_not_called()
                     manifest = json.loads((output_dir / "local_adapter_manifest.json").read_text(encoding="utf-8"))
                     stale = [row for row in manifest["workflow"]["plan"]["blockers"] if row.get("code") == "stale_stage"]
                     if corrected:
+                        # Unchanged settings: no new message, and a preprocess run resumes at the next stage.
                         self.assertEqual([], stale)
                         self.assertTrue(manifest["workflow"]["plan"]["readyToRun"])
+                        self.assertEqual(1 if mode == "preprocess" else 0, prepare.call_count)
                         continue
+                    prepare.assert_not_called()
                     self.assertEqual("documented_blocked_local_preflight", manifest["status"])
                     self.assertFalse(manifest["workflow"]["plan"]["readyToRun"])
                     self.assertEqual(["dwi_correction", "fmri_correction"], [row["message"].split()[0] for row in stale])
+
+    def test_fc_after_tractography_must_use_the_tractography_rois(self) -> None:
+        """workflow.stages fc keeps the tractography's work tree; FC made with other ROIS would
+        not match the SC beside it."""
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            (output / "files").mkdir()
+            tractography = {**local_pipeline.DEFAULT_PARAMETERS, "rois": [10, 11]}
+            (output / "files" / "generated_sbci_config").write_text(
+                local_pipeline.generated_config(Path("/pipeline"), Path("/grid"), tractography), encoding="utf-8")
+            pending = {"stages": [{"id": "sbci", "state": "pending"}]}
+            fc = {"stages": "fc"}
+            found = local_pipeline.stale_fc_half(output, {**tractography, "rois": [10, 11, 12]}, fc, pending)
+            self.assertEqual(1, len(found), found)
+            self.assertIn("ROIS=(10 11); the parameters now give ROIS=(10 11 12)", found[0])
+            # Same ROIS (other paths and SC-only parameters may differ), a full run, or a finished stage: nothing.
+            self.assertEqual([], local_pipeline.stale_fc_half(output, {**tractography, "bandwidth": 0.01}, fc, pending))
+            changed = {**tractography, "rois": [12]}
+            self.assertEqual([], local_pipeline.stale_fc_half(output, changed, {"stages": "all"}, pending))
+            self.assertEqual([], local_pipeline.stale_fc_half(output, changed, fc, {"stages": [{"id": "sbci", "state": "complete"}]}))
 
     def test_preflight_warns_without_blocking(self) -> None:
         """An untested profile, or shells that are not the ones a profile lists, are shown in

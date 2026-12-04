@@ -632,6 +632,14 @@ class WorkflowExecutorTests(unittest.TestCase):
             read = {key for key in profile_keys if re.search(rf"\$\{{?{key}\b", text)}
             with self.subTest(stage=stage):
                 self.assertLessEqual(read, set(STAGE_PROFILE_KEYS.get(stage, ())))
+        # The executor reads some keys itself (FMRI_NSKIP for fsfast's environment). Each must
+        # be in a stage's list, or be one of these: INPUT_ROUTE is compared as the route,
+        # DATASET_NAME only names the profile, N_RUNS goes to the SBCI stage as parameters.n_runs.
+        source = (ROOT / "workflow" / "workflow_executor.py").read_text(encoding="utf-8")
+        python_read = set(re.findall(r"config_setting\([^,]+,\s*\"([A-Z][A-Z0-9_]*)\"\)", source))
+        self.assertIn("FMRI_NSKIP", python_read)
+        listed = {key for keys in STAGE_PROFILE_KEYS.values() for key in keys}
+        self.assertLessEqual(python_read - {"INPUT_ROUTE", "DATASET_NAME", "N_RUNS"}, listed)
 
     def test_reference_stage_can_reach_commands_found_outside_path(self) -> None:
         """Inspection may find a command in an isolated prefix; the stage script calls it by

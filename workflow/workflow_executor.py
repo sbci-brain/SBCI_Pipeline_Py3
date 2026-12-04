@@ -54,7 +54,7 @@ REFERENCE_SCRIPTS = {
 STAGE_PROFILE_KEYS = {
     "t1_dwi_registration": ("SHELL_POLICY", "DTI_BVALS", "FODF_BVALS", "FODF_TOLERANCE"),
     "fodf_tissue": ("FODF_MODEL", "SH_ORDER"),
-    "fsfast": ("FMRI_TR", "FMRI_SKIP_SECONDS", "FMRI_STC", "FMRI_MOTION_REGRESSORS", "FMRI_POLYFIT"),
+    "fsfast": ("FMRI_TR", "FMRI_NSKIP", "FMRI_SKIP_SECONDS", "FMRI_STC", "FMRI_MOTION_REGRESSORS", "FMRI_POLYFIT"),
 }
 STAGE_PARAMETERS = {"fodf_tissue": ("sh_order",)}
 

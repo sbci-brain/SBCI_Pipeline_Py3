@@ -768,6 +768,33 @@ def generated_config(
     ))
 
 
+def stale_fc_half(output_dir: Path, parameters: dict[str, Any], workflow_config: dict[str, Any],
+                  plan: dict[str, Any]) -> list[str]:
+    """workflow.stages fc after tractography keeps the tractography's work tree, so FC made at
+    another RESOLUTION or with other ROIS than the SC would not match it. Compared with the
+    SBCI config the earlier call wrote."""
+    previous = output_dir / "files" / "generated_sbci_config"
+    sbci = next((row for row in plan.get("stages", []) if row.get("id") == "sbci"), {})
+    if workflow_config.get("stages") != "fc" or sbci.get("state") == "complete" or not previous.is_file():
+        return []
+
+    def values(text: str) -> dict[str, str]:
+        return dict(line.split("=", 1) for line in text.splitlines() if line.startswith(("RESOLUTION=", "ROIS=")))
+
+    before = values(previous.read_text(encoding="utf-8"))
+    now = values(generated_config(Path(), Path(), parameters))
+    changed = [key for key in now if key in before and before[key] != now[key]]
+    if not changed:
+        return []
+    return [
+        "SBCI tractography already ran in this output folder with "
+        + ", ".join(f"{key}={before[key]}" for key in changed)
+        + "; the parameters now give " + ", ".join(f"{key}={now[key]}" for key in changed)
+        + ", so the FC made now would not match the SC. Use the parameters the tractography ran with, "
+        "or a new output folder."
+    ]
+
+
 def link_directory(source: Path, destination: Path) -> None:
     link_path(source, destination, target_is_directory=True)
 
@@ -1136,7 +1163,10 @@ def main(argv: list[str] | None = None) -> int:
                 issues.append(issue("profile_mismatch", message, config_path))
             # Checked here, at start-up, because the plan skips a finished stage without
             # reaching the executor's own fingerprint check.
-            for message in stale_stages(workflow_config, parameters, output_dir, workflow["plan"]):
+            stale = stale_stages(workflow_config, parameters, output_dir, workflow["plan"])
+            if not parameter_issues:
+                stale += stale_fc_half(output_dir, parameters, workflow_config, workflow["plan"])
+            for message in stale:
                 workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "stale_stage"})
                 workflow["plan"]["readyToRun"] = False
                 issues.append(issue("stale_stage", message, config_path))

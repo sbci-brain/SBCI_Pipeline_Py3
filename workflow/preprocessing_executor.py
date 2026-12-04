@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, Sequence
 
+from workflow.gradient_orientation import OrientationError, ras_table, read_orientation, read_table, write_table
 from workflow.planner import inventory_subject
 
 
@@ -168,10 +169,24 @@ def build_prepare_actions(work_subject: Path, commands: dict[str, str | None]) -
     # permissive. Stage a matched pair here rather than widening this stage's
     # command allowlist, mirroring how the DWI-correction builder copies its
     # gradient files into the work tree.
-    staged_bval = pipeline / "grad.bval"
-    staged_bvec = pipeline / "grad.bvec"
+    #
+    # mrconvert below rewrites the image in RAS order, and the x negation after it is right
+    # for a file stored LAS or RAS only. For any other storage order the table is first turned
+    # into the FSL table of the RAS copy (workflow/gradient_orientation.py), under its own name
+    # so that a stage run before this fix is not taken as done. LAS and RAS keep grad.* as
+    # they were, so their commands and results are unchanged.
+    try:
+        orientation = read_orientation(corrected_dwi)
+    except OrientationError as exc:
+        raise RuntimeError(f"The gradient table cannot be matched to the DWI: {exc}") from exc
+    stem = "grad_ras" if orientation.needs_reorientation else "grad"
+    staged_bval = pipeline / f"{stem}.bval"
+    staged_bvec = pipeline / f"{stem}.bvec"
     shutil.copy2(dwi_bval, staged_bval)
-    shutil.copy2(rotated_bvec, staged_bvec)
+    if orientation.needs_reorientation:
+        write_table(staged_bvec, ras_table(read_table(rotated_bvec), orientation))
+    else:
+        shutil.copy2(rotated_bvec, staged_bvec)
     # The gradient commands get paths relative to the work subject, which is the folder they
     # run in: scilpy removes every ".b" from an output path, so with an absolute path a run
     # folder such as study.bids/ or data.backup/ made them write to a folder that does not exist.
@@ -203,12 +218,24 @@ def validate_prepare_outputs(work_subject: Path) -> dict[str, Any]:
         bvec_count = len(rows[0]) if len(rows) == 3 and len({len(row) for row in rows}) == 1 else None
         counts = {"bvals": len(bvals), "bvecs": bvec_count, "consistent": bool(bvals and len(bvals) == bvec_count)}
     ready = all(nonempty.values()) and counts["consistent"]
+    message = "Prepare-data outputs passed validation." if ready else "Prepare-data outputs are missing, empty, or have inconsistent gradients."
+    # flip_x.bvec is written for an image in RAS order. An image mrconvert stored otherwise
+    # (an oblique header it resolved differently from gradient_orientation.py) is refused. A
+    # header that cannot be read is left to mrconvert, which wrote it.
+    if ready:
+        try:
+            stored = read_orientation(outputs["dwi"]).codes
+        except OrientationError:
+            stored = None
+        if stored not in (None, "RAS"):
+            ready = False
+            message = f"{outputs['dwi'].name} is stored {stored}, not RAS: flip_x.bvec would not match it."
     return {
         "ready": ready,
         "outputs": {name: str(path) for name, path in outputs.items()},
         "nonempty": nonempty,
         "gradientCounts": counts,
-        "message": "Prepare-data outputs passed validation." if ready else "Prepare-data outputs are missing, empty, or have inconsistent gradients.",
+        "message": message,
     }
 
 

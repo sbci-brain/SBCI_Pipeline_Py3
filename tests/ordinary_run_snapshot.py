@@ -13,11 +13,17 @@ To write the baseline again, copy this file into a checkout of that earlier code
 
 It therefore uses nothing the earlier code lacks. It needs Linux and bash, like the pipeline.
 The subjects are made-up files: headers and text, no image data.
+
+Since 2026-12-04 the made-up images carry an sform (stored LAS) and the corrected DWI a real
+header, because the prepare step reads the DWI's storage order (workflow/gradient_orientation.py).
+The baseline was then written again as above, in a checkout of 07dbac7; the runs of f110372 and
+of the fix gave the same record byte for byte. Only the input fingerprints changed.
 """
 
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
 import json
 import math
@@ -59,16 +65,23 @@ STAGE_SETTINGS = ("SBCI_CONFIG", "CYBERNEURO_WORK_SUBJECT", "FS_LICENSE", "SH_OR
 DIRECTIONS = 30
 
 
-def nifti(path: Path, volumes: int = 1, tr: float = 0.0) -> None:
-    """A NIfTI-1 header and no data, uncompressed so that its bytes are the same everywhere."""
+def nifti_header(volumes: int = 1, tr: float = 0.0) -> bytes:
+    """A NIfTI-1 header and no data, stored LAS (by its sform), as converters write one."""
     header = bytearray(352)
     struct.pack_into("<i", header, 0, 348)
     struct.pack_into("<8h", header, 40, 4 if volumes > 1 else 3, 4, 4, 4, volumes, 1, 1, 1)
     struct.pack_into("<8f", header, 76, 1, 2, 2, 2, tr, 0, 0, 0)
     header[123] = 2 | 8  # millimetres and seconds
+    struct.pack_into("<h", header, 254, 1)  # sform_code
+    struct.pack_into("<12f", header, 280, -2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0)
     header[344:348] = b"n+1\0"
+    return bytes(header)
+
+
+def nifti(path: Path, volumes: int = 1, tr: float = 0.0) -> None:
+    """Uncompressed, so that its bytes are the same everywhere."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(bytes(header))
+    path.write_bytes(nifti_header(volumes, tr))
 
 
 def gradients() -> tuple[str, str]:
@@ -113,7 +126,11 @@ class StageRunner:
         text = {"flip_x.bval": bval, "flip_x.bvec": bvec, "eddy_corrected_data.eddy_rotated_bvecs": bvec}
         for path in stage_output_paths(self.stage, self.work_subject, self.corrected).values():
             path.parent.mkdir(parents=True, exist_ok=True)
-            if not path.exists():
+            if path.exists():
+                continue
+            if path.name == "eddy_corrected_data.nii.gz":  # the prepare step reads its header
+                path.write_bytes(gzip.compress(nifti_header(DIRECTIONS + 1), mtime=0))
+            else:
                 path.write_text(text.get(path.name, "made-up\n"), encoding="ascii")
         if self.stage == "t1_dwi_registration":  # what the fODF stage reads its shells and directions from
             diffusion = self.work_subject / "dwi_pipeline" / "diffusion"

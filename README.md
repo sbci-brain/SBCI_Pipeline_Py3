@@ -144,6 +144,12 @@ Each dataset's `README.md` lists the files it needs and the JSON fields that are
 phase-encoding direction, readout time and repetition time come from those fields; none has
 a default.
 
+The DWI may be stored in any axis order (LAS, LPS, LPI, or the permuted axes of a sagittal
+acquisition): the prepare stage turns the gradient table with the image when it rewrites the
+image in RAS order, and the preflight and the job log print the order found
+(`DWI ...: stored LPS ...`). A header with neither an sform nor a qform, or with two that give
+different orders, stops the preflight.
+
 ### `sbci_local.json`
 
 Copy `datasets/sbci_local.example.json`:

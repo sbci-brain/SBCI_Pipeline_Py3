@@ -22,12 +22,16 @@ COMMANDS = {
 }
 
 
+from test_gradient_orientation import nifti_gz  # noqa: E402
+
+
 def create_corrected_subject(root: Path) -> Path:
     subject = root / "sub-001"
     (subject / "anat").mkdir(parents=True)
     (subject / "dwi").mkdir()
     (subject / "anat" / "sub-001_T1w.nii.gz").write_bytes(b"t1-source")
-    (subject / "dwi" / "eddy_corrected_data.nii.gz").write_bytes(b"dwi-source")
+    # A header stored LAS: the prepare step reads the storage order (gradient_orientation.py).
+    (subject / "dwi" / "eddy_corrected_data.nii.gz").write_bytes(nifti_gz("LAS"))
     (subject / "dwi" / "ap_dwi.bval").write_text("0 1000 1000\n", encoding="utf-8")
     (subject / "dwi" / "eddy_corrected_data.eddy_rotated_bvecs").write_text(
         "1 0 0\n0 1 0\n0 0 1\n", encoding="utf-8"

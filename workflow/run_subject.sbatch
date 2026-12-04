@@ -146,6 +146,9 @@ if plan.get("scOnly"):
 for s in plan.get("stages", []):
     missing = s.get("missingCommands") or []
     print(f"  {s['id']:<22} {s.get('state')}", "MISSING: " + " ".join(missing) if missing else "")
+from workflow.gradient_orientation import manifest_line
+if manifest_line(m):
+    print(" ", manifest_line(m))
 for b in plan.get("blockers") or []:
     print("  blocker:", b)
 for w in plan.get("warnings") or []:
@@ -183,16 +186,21 @@ if sys.argv[3]:
 json.dump(versions, open(sys.argv[2], "w"))
 PY
 
-# Prints the warnings of a run's manifest (an untested profile, unexpected shells). Once per job.
+# Prints the warnings of a run's manifest (an untested profile, unexpected shells) and the
+# storage order of its DWI, which decides how the gradient table is turned. Once per job.
 warned=""
 warnings() {
     [ -z "$warned" ] && [ -s "$1" ] || return 0
     warned=1
     python3 - "$1" <<'PY'
 import json, sys
-plan = (json.load(open(sys.argv[1])).get("workflow") or {}).get("plan") or {}
+from workflow.gradient_orientation import manifest_line
+manifest = json.load(open(sys.argv[1]))
+plan = (manifest.get("workflow") or {}).get("plan") or {}
 for w in plan.get("warnings") or []:
     print("WARNING:", w.get("message", ""))
+if manifest_line(manifest):
+    print(manifest_line(manifest))
 PY
 }
 

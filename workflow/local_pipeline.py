@@ -26,6 +26,7 @@ from workflow.planner import (
     probe_commands,
 )
 from workflow.c3_asset import AssetError, inspect_c3_asset, materialize_c3_main
+from workflow.gradient_orientation import OrientationError, read_orientation
 from workflow.orchestration import ORCHESTRATION_MODES, build_orchestration_plan, consume_handoff, handoff_template
 from workflow.preprocessing_executor import execute_prepare_data, source_snapshot
 from workflow.workflow_executor import (
@@ -1143,6 +1144,18 @@ def main(argv: list[str] | None = None) -> int:
                 workflow["plan"]["blockers"].append({"stage": "t1_dwi_registration", "message": message, "code": "missing_template"})
                 workflow["plan"]["readyToRun"] = False
                 issues.append(issue("missing_template", message))
+            # The prepare step matches the gradient table to the DWI's storage order and stops
+            # when the header does not give one; say so now rather than after the correction.
+            prepare = next((row for row in workflow["plan"]["stages"] if row["id"] == "prepare_data"), None)
+            raw_dwi = (inventory.get("raw") or {}).get("dwi")
+            if prepare and prepare.get("state") != "complete" and raw_dwi and Path(raw_dwi).is_file():
+                try:
+                    read_orientation(raw_dwi)
+                except OrientationError as exc:
+                    message = f"The gradient table cannot be matched to the DWI: {exc}"
+                    workflow["plan"]["blockers"].append({"stage": "prepare_data", "message": message, "code": "dwi_orientation"})
+                    workflow["plan"]["readyToRun"] = False
+                    issues.append(issue("dwi_orientation", message))
             next_stage = next(
                 (row for row in workflow["plan"]["stages"] if row.get("state") != "complete"),
                 None,

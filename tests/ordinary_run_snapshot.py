@@ -289,6 +289,7 @@ ORDER = ["dwi_correction", "fmri_correction", "prepare_data", "t1_dwi_registrati
 parser = argparse.ArgumentParser()
 parser.add_argument("--input")
 parser.add_argument("--output")
+parser.add_argument("--state-from")  # the preflight's, since 20261204b; this stand-in plans from its own record
 args = parser.parse_args()
 inp, out = Path(args.input), Path(args.output)
 config = json.loads((inp / "sbci_local.json").read_text())
@@ -336,6 +337,8 @@ plan = {"readyToRun": True, "blockers": [], "warnings": [],
         "stages": [{"id": stage, "state": "complete" if stage in done else "pending"} for stage in order]}
 if sc_only:
     plan.update(scOnly=True, scOnlyNote="SC-only run (stand-in driver).")
+if os.environ.get("DRIVER_STALE") and mode == "inspect":  # as the driver plans a setting changed since a stage ran
+    plan.update(readyToRun=False, blockers=[{"stage": "input", "code": "stale_stage", "message": "fodf_tissue changed."}])
 manifest = {"status": status, "issues": [], "workflow": {"plan": plan, "execution": execution}}
 (out / "local_adapter_manifest.json").write_text(json.dumps(manifest))
 raise SystemExit(code)
@@ -358,7 +361,7 @@ def job_folder(temp: Path, pipeline: Path = ROOT) -> Path:
 
 
 def run_job(temp: Path, out: Path, workflow: dict[str, Any], *arguments: str, pipeline: Path = ROOT,
-            fails_at: str = "") -> dict[str, Any]:
+            fails_at: str = "", stale: bool = False) -> dict[str, Any]:
     """workflow/run_subject.sbatch on a made-up subject, inside a pretended image: what it
     printed (times, the host and the temporary folder written as <...>), the calls it made of
     the driver since the folder was made, and the versions.json it wrote."""
@@ -372,7 +375,7 @@ def run_job(temp: Path, out: Path, workflow: dict[str, Any], *arguments: str, pi
         "PATH": os.environ["PATH"], "HOME": str(temp), "SBCI_PIPELINE": str(folder), "SBCI_IMAGE": "pretended-image",
         "SBCI_ENV": str(temp / "env"), "SBCI_CORE_PY": str(temp / "env" / "bin" / "python3"),
         "SBCI_TEMPLATE_DIR": str(temp), "PYTHONPATH": str(temp / "no_analysis_package"),
-        "PYTHONDONTWRITEBYTECODE": "1", "DRIVER_FAILS_AT": fails_at,
+        "PYTHONDONTWRITEBYTECODE": "1", "DRIVER_FAILS_AT": fails_at, "DRIVER_STALE": "1" if stale else "",
     }
     done = subprocess.run([shutil.which("bash"), str(folder / "workflow" / "run_subject.sbatch"), *arguments, str(inp), str(out)],
                           env=environment, capture_output=True, text=True)

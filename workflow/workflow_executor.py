@@ -30,6 +30,7 @@ from workflow.preprocessing_executor import (
     sha256_file,
     source_snapshot,
     validate_prepare_outputs,
+    work_tree_record,
     write_json_atomic,
 )
 
@@ -408,8 +409,9 @@ def corrected_input(stage: str, workflow: Mapping[str, Any]) -> bool:
 
 def stale_stages(
     workflow: Mapping[str, Any], parameters: Mapping[str, Any], output_dir: Path, plan: Mapping[str, Any],
-) -> list[str]:
-    """Finished stages whose marker records other settings than these would give them.
+) -> list[tuple[str, str]]:
+    """(stage, message) for each finished stage whose marker records other settings than these
+    would give it.
 
     A stage counts as finished when its files exist, so a setting changed in a used output
     folder is not picked up by a stage that has finished: raw data first declared corrected
@@ -419,8 +421,11 @@ def stale_stages(
     settings were recorded is not compared for them."""
     state = output_dir / "files" / "preprocessing_work" / "state"
     finished = [row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"]
-    problems: list[str] = []
+    problems: list[tuple[str, str]] = []
     for stage in finished:
+        ways = (f"The pipeline would keep the old results. Use a new output folder for the new settings, "
+                f"or set workflow.restart_from to {stage} to set aside the results of {stage} and every later "
+                "stage and run them again.")
         marker = state / f"{stage}.json"
         if not marker.is_file():
             continue
@@ -430,24 +435,23 @@ def stale_stages(
                 and ran_as_copy != corrected_input(stage, workflow):
             done = "copied the input as already corrected" if ran_as_copy else "corrected the distortion"
             asked = "copied as already corrected" if not ran_as_copy else "corrected"
-            problems.append(
+            problems.append((stage,
                 f"{stage} already ran in this output folder and {done}, but workflow.distortion_corrected_input "
-                f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}. The pipeline would keep "
-                "the old stage's results. Use a new output folder for the new settings."
-            )
+                f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}. {ways}"
+            ))
         if "settings" not in record:
             continue
         now = stage_settings(stage, workflow, parameters)
         changed = [key for key in sorted(set(record["settings"]) | set(now)) if record["settings"].get(key) != now.get(key)]
         if changed:
             shown = lambda value: "unset" if value is None else value  # noqa: E731
-            problems.append(
+            problems.append((stage,
                 f"{stage} already ran in this output folder with "
                 + ", ".join(f"{key}={shown(record['settings'].get(key))}" for key in changed)
                 + "; the settings now give "
                 + ", ".join(f"{key}={shown(now.get(key))}" for key in changed)
-                + ". The pipeline would keep the old stage's results. Use a new output folder for the new settings."
-            )
+                + f". {ways}"
+            ))
     return problems
 
 
@@ -832,6 +836,7 @@ def execute_workflow_stage(
             "logs": logs, "validation": validation, "outputHashes": _output_hashes(validation),
             "completedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "provenance": provenance["policy"],
             "distortionCorrectedInput": copies_input, "settings": settings,
+            "workTree": work_tree_record(work_subject),
         }
         write_json_atomic(marker, marker_value)
         return {

@@ -347,7 +347,8 @@ class LocalPipelineTests(unittest.TestCase):
             fc = {"stages": "fc"}
             found = local_pipeline.stale_fc_half(output, {**tractography, "rois": [10, 11, 12]}, fc, pending)
             self.assertEqual(1, len(found), found)
-            self.assertIn("ROIS=(10 11); the parameters now give ROIS=(10 11 12)", found[0])
+            self.assertEqual("sbci", found[0][0])
+            self.assertIn("ROIS=(10 11); the parameters now give ROIS=(10 11 12)", found[0][1])
             # Same ROIS (other paths and SC-only parameters may differ), a full run, or a finished stage: nothing.
             self.assertEqual([], local_pipeline.stale_fc_half(output, {**tractography, "bandwidth": 0.01}, fc, pending))
             changed = {**tractography, "rois": [12]}

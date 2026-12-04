@@ -184,6 +184,7 @@ Copy `datasets/sbci_local.example.json`:
 | `workflow.distortion_corrected_input` | `true` when DWI and BOLD were corrected upstream (ABCD, HCP). The correction stages then run no command and need no phase-encoding metadata or Synb0. |
 | `workflow.bold_topup_fieldmaps` | `true` to correct raw BOLD with the spin-echo pair in `fmap/` (two `*_epi` images with opposite `PhaseEncodingDirection` and a `TotalReadoutTime` each). It combines with an upstream-corrected DWI. Never set it for BOLD that was already corrected. |
 | `workflow.stages` | `all` (default); `preprocess` stops before the SBCI stage; `tractography` runs tractography and SC; `fc` runs FC. Earlier stages that are missing always run first. |
+| `workflow.restart_from` | Only after a `stale_stage` stop: the stage it names (the stale one or an earlier one) and every later stage are set aside in `OUT/files/restart-<time>/`, SBCI's results with them, and run again with the current settings. Nothing is deleted, and it does nothing while no finished stage is stale. The other way forward is a new `OUT`. |
 | `workflow.sc_only` | `true` for structural connectivity alone, from a T1w and a DWI: the two fMRI stages and FC are left out, so no resting-state BOLD and no MATLAB are needed, and the results hold no FC. Not in the example file; add the line when you want it. Without it a subject with no BOLD is stopped by the preflight. See [`datasets/README.md`](datasets/README.md#structural-connectivity-only). |
 | `parameters.*` | Optional settings of the SBCI stage for one run: `n_runs`, `n_seed`, `steps`, `rng`, `bandwidth`, `sh_order`, `rois`. The profile normally sets these; `n_runs` may not disagree with the profile's `N_RUNS`, and the job stops at its start if it does. |
 
@@ -303,6 +304,7 @@ OUT/
   logs/                        one .json and .err per stage call; inspect.json for the preflight
   local_adapter_manifest.json  the state of the preprocessing stages
   files/preprocessing_work/<subject>/     the work tree of the stages above
+  files/restart-<time>/        what workflow.restart_from set aside, with restart.json
   sbci_output/
     local_adapter_manifest.json           the state of the SBCI stage
     files/work/<subject>/dwi_pipeline/sbci_connectome/     the results
@@ -375,7 +377,8 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `…/sbci_local.json is missing`, `output folder … does not exist` | `IN` needs the configuration file; `OUT` is never created for you. |
 | `refusing a path under …` | `IN` or `OUT` is under a folder a site listed in `SBCI_READONLY_ROOTS`; use a run folder elsewhere. |
 | `STOPPED: preprocessing call N failed` | The line above it names the issue; `OUT/logs/call_N.err` has the stage's own output. Fix the cause and submit again: the run resumes at that stage. |
-| `… already ran in this output folder …` (`stale_stage`) | A setting that a finished stage used changed in this `OUT`: `distortion_corrected_input` or `bold_topup_fieldmaps` for the correction stages, or a profile setting such as `FODF_BVALS` or `SH_ORDER` (the message names it, with the old and new value). A stage that has finished is not redone, so submit the new settings with a new, empty `OUT`. With `workflow.stages` `fc` after tractography it is `parameters.rois`: FC must use the ROIs the SC used, so put them back or use a new `OUT`. Settings of the stage that stopped, or of later ones, can be changed in place. |
+| `… already ran in this output folder …` (`stale_stage`) | A setting that a finished stage used changed in this `OUT`: `distortion_corrected_input` or `bold_topup_fieldmaps` for the correction stages, or a profile setting such as `FODF_BVALS` or `SH_ORDER` (the message names it, with the old and new value). A stage that has finished is not redone: submit the new settings with a new, empty `OUT`, or set `workflow.restart_from` to the stage the message names (or an earlier one) to run it and the later stages again in this `OUT`; the preflight shows what it would set aside. With `workflow.stages` `fc` after tractography it is `parameters.rois`: FC must use the ROIs the SC used, so put them back, run the tractography again, or use a new `OUT`. Settings of the stage that stopped, or of later ones, can be changed in place. |
+| `… cannot be kept as it was`, `… finished without a record …` (`restart_from`) | `workflow.restart_from` cannot set this stage aside alone: a later stage changed files an earlier one left, or the stages ran under a release before 20261204b. Restart from the stage the message names, or use a new `OUT`. |
 | `the image … does not set …` | The `.sif` is not the one `get_image.sbatch` fetches. |
 
 ## Layout

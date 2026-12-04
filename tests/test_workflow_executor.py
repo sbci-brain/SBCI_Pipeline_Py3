@@ -297,8 +297,9 @@ class WorkflowExecutorTests(unittest.TestCase):
             ):
                 with self.subTest(settings=settings):
                     found = stale_stages(settings, {}, output, plan)
-                    self.assertEqual(stages, [message.split()[0] for message in found])
-                    self.assertTrue(all("new output folder" in message for message in found))
+                    self.assertEqual(stages, [stage for stage, _ in found])
+                    self.assertTrue(all(message.startswith(stage) and "new output folder" in message
+                                        and f"workflow.restart_from to {stage}" in message for stage, message in found))
             # Stages that have not finished have nothing to compare.
             pending = {"stages": [{"id": "dwi_correction", "state": "pending"}, {"id": "fmri_correction", "state": "pending"}]}
             self.assertEqual([], stale_stages({}, {}, output, pending))
@@ -605,8 +606,9 @@ class WorkflowExecutorTests(unittest.TestCase):
             config.write_text(config.read_text(encoding="utf-8").replace("(0 1000)", "(0 1000 2000)"), encoding="utf-8")
             found = stale_stages(workflow, {}, output, plan)
             self.assertEqual(1, len(found), found)
-            self.assertIn("t1_dwi_registration already ran", found[0])
-            self.assertIn("FODF_BVALS=(0 1000); the settings now give FODF_BVALS=(0 1000 2000)", found[0])
+            self.assertEqual("t1_dwi_registration", found[0][0])
+            self.assertIn("t1_dwi_registration already ran", found[0][1])
+            self.assertIn("FODF_BVALS=(0 1000); the settings now give FODF_BVALS=(0 1000 2000)", found[0][1])
             # The stage itself, if asked, no longer reuses its outputs: the settings are part of its record.
             self.assertEqual("complete", run()["state"])
             self.assertEqual([], stale_stages(workflow, {}, output, plan))

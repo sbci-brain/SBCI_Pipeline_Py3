@@ -66,6 +66,30 @@ def source_snapshot(subject: Path) -> dict[str, Any]:
     }
 
 
+def work_tree_record(root: Path) -> dict[str, Any] | None:
+    """Every path under ROOT as [kind, size, mtime_ns, inode] (links not followed), and when.
+
+    A finished stage keeps this in its marker: workflow.restart_from compares it with the tree
+    later to tell what the stages after it wrote. None if the tree cannot be read whole."""
+    entries: dict[str, list[Any]] = {}
+
+    def fail(error: OSError) -> None:
+        raise error
+
+    try:
+        for folder, folders, files in os.walk(root, onerror=fail):
+            for name in folders + files:
+                path = Path(folder, name)
+                info = path.lstat()
+                kind = "l" if stat.S_ISLNK(info.st_mode) else "d" if stat.S_ISDIR(info.st_mode) else "f"
+                entries[path.relative_to(root).as_posix()] = (
+                    [kind, 0, 0, 0] if kind == "d" else [kind, info.st_size, info.st_mtime_ns, info.st_ino]
+                )
+    except OSError:
+        return None
+    return {"takenAtNs": time.time_ns(), "entries": entries}
+
+
 def make_writable(path: Path) -> None:
     """Let the owner write PATH and everything under it (folders: also enter them).
 
@@ -336,6 +360,7 @@ def execute_prepare_data(
             "outputHashes": _validated_output_hashes(validation),
             "completedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "provenance": provenance["policy"],
+            "workTree": work_tree_record(work_subject),
         }
         write_json_atomic(marker, marker_value)
         return {

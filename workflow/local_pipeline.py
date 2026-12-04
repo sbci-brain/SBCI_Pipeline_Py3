@@ -29,6 +29,7 @@ from workflow.c3_asset import AssetError, inspect_c3_asset, materialize_c3_main
 from workflow.gradient_orientation import OrientationError, read_orientation
 from workflow.orchestration import ORCHESTRATION_MODES, build_orchestration_plan, consume_handoff, handoff_template
 from workflow.preprocessing_executor import execute_prepare_data, source_snapshot
+from workflow.restart import RESTART_STAGES, describe_restart, perform_restart, plan_restart
 from workflow.workflow_executor import (
     REFERENCE_SCRIPTS,
     available_cpus,
@@ -769,13 +770,16 @@ def generated_config(
 
 
 def stale_fc_half(output_dir: Path, parameters: dict[str, Any], workflow_config: dict[str, Any],
-                  plan: dict[str, Any]) -> list[str]:
+                  plan: dict[str, Any]) -> list[tuple[str, str]]:
     """workflow.stages fc after tractography keeps the tractography's work tree, so FC made at
     another RESOLUTION or with other ROIS than the SC would not match it. Compared with the
-    SBCI config the earlier call wrote."""
-    previous = output_dir / "files" / "generated_sbci_config"
+    SBCI config the earlier call wrote, in this folder or in the sbci_output/ that
+    workflow/run_subject.sbatch gives the SBCI stage."""
+    previous = next((path for path in (output_dir / "files" / "generated_sbci_config",
+                                       output_dir / "sbci_output" / "files" / "generated_sbci_config")
+                     if path.is_file()), None)
     sbci = next((row for row in plan.get("stages", []) if row.get("id") == "sbci"), {})
-    if workflow_config.get("stages") != "fc" or sbci.get("state") == "complete" or not previous.is_file():
+    if workflow_config.get("stages") != "fc" or sbci.get("state") == "complete" or previous is None:
         return []
 
     def values(text: str) -> dict[str, str]:
@@ -786,13 +790,14 @@ def stale_fc_half(output_dir: Path, parameters: dict[str, Any], workflow_config:
     changed = [key for key in now if key in before and before[key] != now[key]]
     if not changed:
         return []
-    return [
+    return [("sbci",
         "SBCI tractography already ran in this output folder with "
         + ", ".join(f"{key}={before[key]}" for key in changed)
         + "; the parameters now give " + ", ".join(f"{key}={now[key]}" for key in changed)
         + ", so the FC made now would not match the SC. Use the parameters the tractography ran with, "
-        "or a new output folder."
-    ]
+        "run the tractography again with the new ones (workflow.stages tractography or all), or use a new "
+        "output folder."
+    )]
 
 
 def link_directory(source: Path, destination: Path) -> None:
@@ -1033,9 +1038,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", dest="input_dir", required=True)
     parser.add_argument("--output", dest="output_dir", required=True)
+    # A preflight writes its plan elsewhere but plans the run in this folder: its finished
+    # stages, a changed setting (stale_stage) and what workflow.restart_from would set aside.
+    parser.add_argument("--state-from", dest="state_dir",
+                        help="inspect mode: read the finished stages from this output folder")
     args = parser.parse_args(argv)
     input_dir = Path(args.input_dir).expanduser().resolve()
     output_dir = Path(args.output_dir).expanduser().resolve()
+    state_dir = Path(args.state_dir).expanduser().resolve() if args.state_dir else output_dir
     pipeline_root = Path(__file__).resolve().parents[1]
     for name in ("files", "reports", "logs", "html"):
         (output_dir / name).mkdir(parents=True, exist_ok=True)
@@ -1094,19 +1104,48 @@ def main(argv: list[str] | None = None) -> int:
     normalized_profile = INPUT_PROFILE_ALIASES.get(requested_profile, requested_profile)
     subjects = [] if mode == "self_test" else find_subjects(input_dir, requested_profile)
     subject = subjects[0] if len(subjects) == 1 else None
-    active_subject = effective_work_subject(subject, output_dir) if subject is not None else None
+    if args.state_dir and mode != "inspect":
+        issues.append(issue("invalid_arguments", "--state-from is for mode inspect only", config_path))
+    active_subject = effective_work_subject(subject, state_dir) if subject is not None else None
     # Structural connectivity alone, asked for in the settings: the plan has no fMRI stage,
     # readiness for SBCI needs no FSFast output, and SBCI makes no FC.
     sc_only = workflow_config.get("sc_only") is True
     inventory = inventory_subject(active_subject, sc_only=sc_only) if active_subject is not None else None
-    preprocessing_required = mode != "self_test" and not bool(
-        inventory and (inventory.get("sbciReady") or inventory.get("completedConnectivity"))
-    )
     run_psc = bool(workflow_config.get("run_psc", False))
     require_distortion_correction = bool(workflow_config.get("require_distortion_correction", True))
     # Declared upstream correction: the correction stages copy instead of running
     # Synb0/topup/eddy, so their runtime and metadata are not required.
     distortion_corrected_input = workflow_config.get("distortion_corrected_input") is True
+    # workflow.restart_from (workflow/restart.py): planned before the runtime is probed, so the
+    # rest of this call plans the run that follows it. Only an approved preprocess call
+    # carries it out; any other shows what it would set aside.
+    restart: dict[str, Any] | None = None
+    restart_from = workflow_config.get("restart_from")
+    if restart_from is not None and restart_from not in RESTART_STAGES:
+        issues.append(issue("invalid_workflow", f"workflow.restart_from must be one of: {', '.join(RESTART_STAGES)}", config_path))
+    elif restart_from is not None and subject is not None and inventory is not None:
+        early = plan_workflow(
+            inventory, run_psc=run_psc, resume=bool(workflow_config.get("resume", True)),
+            require_distortion_correction=require_distortion_correction,
+            distortion_corrected_input=distortion_corrected_input, command_paths={}, sc_only=sc_only,
+        )
+        found = stale_stages(workflow_config, parameters, state_dir, early)
+        restart = plan_restart(restart_from, [stage for stage, _ in found], state_dir, subject.name)
+        restart["stale"] = [message for _, message in found]
+        if restart["stages"] and not restart["problem"]:
+            if mode == "preprocess" and config.get("approved") is True and not issues:
+                restart["folder"] = str(perform_restart(restart, output_dir, subject.name))
+                active_subject = effective_work_subject(subject, output_dir)
+                inventory = inventory_subject(active_subject, sc_only=sc_only)
+            elif restart["retireWorkTree"]:
+                inventory = inventory_subject(subject, sc_only=sc_only)
+            else:  # as the tree will be once the stages are set aside
+                inventory = {**inventory, "sbciReady": False, "completed": {
+                    **inventory["completed"], **dict.fromkeys(STAGE_ORDER[STAGE_ORDER.index(restart_from):], False),
+                }}
+    preprocessing_required = mode != "self_test" and not bool(
+        inventory and (inventory.get("sbciReady") or inventory.get("completedConnectivity"))
+    )
     upstream_runtime = probe_commands(
         run_psc=run_psc,
         require_distortion_correction=require_distortion_correction and not distortion_corrected_input,
@@ -1163,10 +1202,10 @@ def main(argv: list[str] | None = None) -> int:
                 issues.append(issue("profile_mismatch", message, config_path))
             # Checked here, at start-up, because the plan skips a finished stage without
             # reaching the executor's own fingerprint check.
-            stale = stale_stages(workflow_config, parameters, output_dir, workflow["plan"])
+            stale = stale_stages(workflow_config, parameters, state_dir, workflow["plan"])
             if not parameter_issues:
-                stale += stale_fc_half(output_dir, parameters, workflow_config, workflow["plan"])
-            for message in stale:
+                stale += stale_fc_half(state_dir, parameters, workflow_config, workflow["plan"])
+            for _, message in stale:
                 workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "stale_stage"})
                 workflow["plan"]["readyToRun"] = False
                 issues.append(issue("stale_stage", message, config_path))
@@ -1175,6 +1214,25 @@ def main(argv: list[str] | None = None) -> int:
                 {"code": "profile_warning", "message": message}
                 for message in profile_warnings(workflow_config, inventory)
             ]
+            if restart is not None:
+                workflow["restart"] = {
+                    **{key: restart.get(key) for key in ("from", "stages", "problem", "retireWorkTree", "sbciResults", "folder")},
+                    "setAside": len(restart["setAside"]), "movedBack": len(restart["moveBack"]),
+                }
+                if restart["problem"]:
+                    workflow["plan"]["blockers"].append({"stage": "input", "message": restart["problem"], "code": "restart_from"})
+                    workflow["plan"]["readyToRun"] = False
+                    issues.append(issue("restart_from", restart["problem"], config_path))
+                elif restart["stages"]:
+                    workflow["plan"]["warnings"] += [{"code": "restart_from", "message": message} for message in (
+                        *restart["stale"],
+                        describe_restart(restart, Path(restart["folder"]) if restart.get("folder") else None),
+                    )]
+                else:
+                    workflow["plan"]["warnings"].append({"code": "restart_from", "message": (
+                        f"workflow.restart_from is {restart_from}, but no finished stage ran with other settings, so "
+                        "nothing is set aside. Remove it: it would act on the next changed setting."
+                    )})
             registration = next((row for row in workflow["plan"]["stages"] if row["id"] == "t1_dwi_registration"), None)
             message = template_problem() if registration and registration.get("state") != "complete" else None
             if message:

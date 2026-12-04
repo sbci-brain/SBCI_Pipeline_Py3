@@ -55,6 +55,23 @@ def differences(expected: Any, found: Any, where: str = "") -> list[str]:
     return [] if expected == found else [f"{where}: baseline {expected!r}, run {found!r}"]
 
 
+REPLAN_LINE = "=== planning again with this job's settings <TIME> ==="
+
+
+def without_replan(record: dict[str, Any]) -> dict[str, Any]:
+    """The record without the one step jobs gained after the baseline was written: since
+    20261204b a job in a used folder first plans again with its own settings, running nothing
+    (one call in mode inspect, one line printed), so that a setting changed since the stages
+    ran stops it (stale_stage) even when preprocessing had finished."""
+    record = json.loads(json.dumps(record))
+    for job in record.get("job script", {}).values():
+        if REPLAN_LINE in job["printed"]:
+            job["printed"].remove(REPLAN_LINE)
+        job["driverCalls"] = [call for call in job["driverCalls"]
+                              if (call["input"], call["output"], call["mode"]) != ("inspect_input", "OUT", "inspect")]
+    return record
+
+
 def stage_ids(plan: dict[str, Any]) -> list[str]:
     return [row["id"] for row in plan["stages"]]
 
@@ -91,7 +108,7 @@ class OrdinaryRunUnchangedTests(unittest.TestCase):
         """Plans, stage lists, commands, stage fingerprints, SBCI steps and the job script's
         calls and log, for a run that does not name workflow.sc_only: all as they were."""
         expected = json.loads(BASELINE.read_text(encoding="utf-8"))
-        found = ordinary.snapshot()
+        found = without_replan(ordinary.snapshot())
         self.assertEqual([], differences(expected, found)[:20])
         self.assertEqual(expected, found)
 
@@ -433,7 +450,7 @@ class ScOnlyJobScriptTests(unittest.TestCase):
                               ("sbci_input", "sbci_output", "preprocess")],
                              [(call["input"], call["output"], call["mode"]) for call in calls])
             self.assertEqual({False}, {call["sc_only"] for call in calls})
-            self.assertIn("=== workflow.sc_only differs from the last job in this folder: planning again <TIME> ===", again["printed"])
+            self.assertIn(REPLAN_LINE, again["printed"])
             self.assertEqual(["completed_preprocessing_stage fmri_correction complete fsfast",
                               "completed_preprocessing_stage fsfast complete sbci"],
                              [line for line in again["printed"] if line.startswith("completed_preprocessing_stage")])

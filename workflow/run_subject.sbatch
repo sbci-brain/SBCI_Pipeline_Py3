@@ -118,8 +118,8 @@ PY
 # no FC), else empty. The call above has stopped the job if the setting is not true or false.
 SC_ONLY=$(python3 -c 'import json, sys; print("sc_only" if (json.load(open(sys.argv[1])).get("workflow") or {}).get("sc_only") is True else "")' "$IN/sbci_local.json")
 
-# plan_only OUTPUT_DIR LOG_NAME: one call in mode "inspect" on this run's subject and settings.
-# It plans and runs no stage; its manifest goes to OUTPUT_DIR.
+# plan_only OUTPUT_DIR LOG_NAME [ARGS]: one call in mode "inspect" on this run's subject and
+# settings. It plans and runs no stage; its manifest goes to OUTPUT_DIR.
 plan_only() {
     local scratch="$OUT/inspect_input" subject
     mkdir -p "$scratch"
@@ -130,11 +130,12 @@ config = json.load(open(sys.argv[1]))
 config.update(mode="inspect", approved=False)
 json.dump(config, open(sys.argv[2], "w"), indent=2)
 PY
-    python3 run_pipeline.py --input "$scratch" --output "$1" > "$OUT/logs/$2.json" 2> "$OUT/logs/$2.err"
+    python3 run_pipeline.py --input "$scratch" --output "$1" "${@:3}" > "$OUT/logs/$2.json" 2> "$OUT/logs/$2.err"
 }
 
 if [ -n "$INSPECT" ]; then
-    plan_only "$OUT/inspect" inspect
+    # Planned on this folder's finished stages: a setting changed since they ran is shown here.
+    plan_only "$OUT/inspect" inspect --state-from "$OUT"
     rc=$?
     python3 - "$OUT/inspect/local_adapter_manifest.json" <<'PY' || exit 1
 import json, sys
@@ -222,19 +223,30 @@ nxt = next((s["id"] for s in plan.get("stages", []) if s.get("state") != "comple
 print(m.get("status"), e.get("stage"), e.get("state"), nxt or "-", *(["sc_only"] if plan.get("scOnly") else []))
 for i in m.get("issues", []):
     print("  issue:", i.get("code"), i.get("message", "")[:300])
+r = w.get("restart") or {}
+if r.get("folder"):
+    print("  restart_from:", r["from"], "set aside", ", ".join(r["stages"]), "in", r["folder"])
 PY
 }
 
 # Preprocessing stages, one per call, until the next stage is SBCI.
 next=""
 if [ -s "$OUT/local_adapter_manifest.json" ]; then
-    # A manifest left by a job with the other workflow.sc_only setting plans other stages (an
-    # SC-only plan has no fMRI stage), so its next stage does not hold for this job. Plan again
-    # first, running nothing: a preprocessing call is never made when the next stage is SBCI.
-    if [ "$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $5}')" != "$SC_ONLY" ]; then
-        echo "=== workflow.sc_only differs from the last job in this folder: planning again $(date -Is) ==="
-        plan_only "$OUT" replan
-    fi
+    # A folder used before: plan again with this job's settings first, running nothing. The last
+    # job's next stage does not hold (a setting changed since, or the other workflow.sc_only),
+    # and a preprocessing call is never made when the next stage is SBCI, so without this a
+    # folder whose preprocessing finished would go to SBCI however its settings had changed.
+    echo "=== planning again with this job's settings $(date -Is) ==="
+    plan_only "$OUT" replan
+    warnings "$OUT/local_adapter_manifest.json"
+    python3 - "$OUT/local_adapter_manifest.json" <<'PY' || exit 1
+import json, sys
+plan = (json.load(open(sys.argv[1])).get("workflow") or {}).get("plan") or {}
+stops = [b for b in plan.get("blockers") or [] if b.get("code") in ("stale_stage", "profile_mismatch", "restart_from")]
+for b in stops:
+    print(f"STOPPED ({b['code']}): {b['message']}", file=sys.stderr)
+sys.exit(1 if stops else 0)
+PY
     next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')
 fi
 for i in $(seq 1 10); do
@@ -246,6 +258,11 @@ for i in $(seq 1 10); do
     warnings "$OUT/local_adapter_manifest.json"
     if [ "$rc" -ne 0 ]; then
         echo "STOPPED: preprocessing call $i failed (rc=$rc); see the issue above and $OUT/logs/." >&2
+        exit 1
+    fi
+    # A blocked call ran no stage, and the next one would be blocked the same way.
+    if [ "$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $1}')" = documented_blocked_local_preflight ]; then
+        echo "STOPPED: preprocessing call $i was blocked before any stage ran; see the issue above." >&2
         exit 1
     fi
     next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')

@@ -18,11 +18,15 @@ pipeline's, moved to Python 3 and scilpy 2.x; around them is a workflow that pla
 stages, checks each one's outputs, resumes after an interruption and runs everything in the
 `sbci-full` image.
 
-**Status: release 20261204.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
+**Status: release 20261204b.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
 Adult has run end to end on this layout; the numbers are in each dataset's `validation.md`
 ([Settings](#settings)). Since those runs the gradient table follows the DWI's storage order
 and every rest run is corrected on every route; for one-run input with its DWI stored LAS
-or RAS, neither changes a command.
+or RAS, neither changes a command. A setting changed in an output folder after the stage
+that used it has finished now stops the run at start-up (`stale_stage`) instead of being
+ignored, also when preprocessing had finished; `workflow.restart_from` reruns that stage and
+the later ones in place. A run with unchanged settings resumes as before. A job that is
+cancelled or reaches its time limit no longer leaves its lock behind to stop the next one.
 
 ## Start here
 

@@ -46,6 +46,18 @@ REFERENCE_SCRIPTS = {
     "psc": "psc_step1_tractography.sh",
 }
 
+# The profile settings and parameters a stage's results depend on: what its script reads
+# after sourcing the profile, and what is turned into its environment here (FMRI_TR and
+# FMRI_SKIP_SECONDS become FMRI_TR/FMRI_NSKIP). A finished stage records their values in
+# its marker, and a run that would change them is stopped at start-up (stale_stages).
+# tests/test_workflow_executor.py checks the shipped scripts against this table.
+STAGE_PROFILE_KEYS = {
+    "t1_dwi_registration": ("SHELL_POLICY", "DTI_BVALS", "FODF_BVALS", "FODF_TOLERANCE"),
+    "fodf_tissue": ("FODF_MODEL", "SH_ORDER"),
+    "fsfast": ("FMRI_TR", "FMRI_SKIP_SECONDS", "FMRI_STC", "FMRI_MOTION_REGRESSORS", "FMRI_POLYFIT"),
+}
+STAGE_PARAMETERS = {"fodf_tissue": ("sh_order",)}
+
 REFERENCE_CWD = {
     "t1_dwi_registration": "dwi_pipeline",
     "freesurfer": "dwi_pipeline",
@@ -115,6 +127,30 @@ def config_setting(config: Path, key: str) -> str | None:
             raise RuntimeError(f"{config}: write {key} as a plain assignment ({key}=value), not {line.strip()!r}.")
         value = match.group(2) or None
     return value
+
+
+def profile_assignments(config: Path, keys: Sequence[str]) -> dict[str, str | None]:
+    """Each key's assignment as written in the profile, arrays included, the last one winning
+    as in bash; a key the profile does not set is None. Text only: for telling whether a
+    setting changed, not for using its value."""
+    values: dict[str, str | None] = dict.fromkeys(keys)
+    for line in config.read_text(encoding="utf-8-sig").splitlines():
+        match = re.match(r"\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$", line)
+        if match and match.group(1) in values:
+            values[match.group(1)] = " ".join(re.sub(r"\s#.*$", "", match.group(2)).split())
+    return values
+
+
+def stage_settings(stage: str, workflow: Mapping[str, Any], parameters: Mapping[str, Any]) -> dict[str, Any]:
+    """The values of the settings in STAGE_PROFILE_KEYS and STAGE_PARAMETERS for `stage`."""
+    keys = STAGE_PROFILE_KEYS.get(stage, ())
+    value = profile_path(workflow.get("preprocessing_config"))
+    config = Path(value) if value else None
+    settings: dict[str, Any] = (
+        profile_assignments(config, keys) if config is not None and config.is_file() else dict.fromkeys(keys)
+    )
+    settings.update({f"parameters.{key}": parameters.get(key) for key in STAGE_PARAMETERS.get(stage, ())})
+    return settings
 
 
 def dwi_shells(bval: Path) -> list[int]:
@@ -370,30 +406,47 @@ def corrected_input(stage: str, workflow: Mapping[str, Any]) -> bool:
     ) and not (stage == "fmri_correction" and workflow.get("bold_topup_fieldmaps") is True)
 
 
-def stale_correction_stages(workflow: Mapping[str, Any], output_dir: Path, plan: Mapping[str, Any]) -> list[str]:
-    """Finished correction stages whose marker records another route than these settings take.
+def stale_stages(
+    workflow: Mapping[str, Any], parameters: Mapping[str, Any], output_dir: Path, plan: Mapping[str, Any],
+) -> list[str]:
+    """Finished stages whose marker records other settings than these would give them.
 
-    A stage counts as finished when its files exist, and the copy route writes the files the
-    correction writes, so without this a route changed in a used output folder keeps the
-    old stage: raw data first declared corrected would go on uncorrected. Only the
-    correction stages are compared; a profile changed after its stage ran is not seen here."""
+    A stage counts as finished when its files exist, so a setting changed in a used output
+    folder is not picked up by a stage that has finished: raw data first declared corrected
+    would go on uncorrected (the copy route writes the files the correction writes), and a
+    changed SH_ORDER would leave the old fODF. Settings of stages that have not finished
+    stay free to change, as when a stage blocks and names one. A marker written before
+    settings were recorded is not compared for them."""
     state = output_dir / "files" / "preprocessing_work" / "state"
-    finished = {row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"}
+    finished = [row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"]
     problems: list[str] = []
-    for stage in ("dwi_correction", "fmri_correction"):
+    for stage in finished:
         marker = state / f"{stage}.json"
-        if stage not in finished or not marker.is_file():
+        if not marker.is_file():
             continue
-        ran_as_copy = json.loads(marker.read_text(encoding="utf-8")).get("distortionCorrectedInput")
-        if ran_as_copy is None:  # a validated handoff copy records no route
-            continue
-        if ran_as_copy != corrected_input(stage, workflow):
+        record = json.loads(marker.read_text(encoding="utf-8"))
+        ran_as_copy = record.get("distortionCorrectedInput")  # None on a validated handoff copy
+        if stage in ("dwi_correction", "fmri_correction") and ran_as_copy is not None \
+                and ran_as_copy != corrected_input(stage, workflow):
             done = "copied the input as already corrected" if ran_as_copy else "corrected the distortion"
             asked = "copied as already corrected" if not ran_as_copy else "corrected"
             problems.append(
                 f"{stage} already ran in this output folder and {done}, but workflow.distortion_corrected_input "
                 f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}. The pipeline would keep "
                 "the old stage's results. Use a new output folder for the new settings."
+            )
+        if "settings" not in record:
+            continue
+        now = stage_settings(stage, workflow, parameters)
+        changed = [key for key in sorted(set(record["settings"]) | set(now)) if record["settings"].get(key) != now.get(key)]
+        if changed:
+            shown = lambda value: "unset" if value is None else value  # noqa: E731
+            problems.append(
+                f"{stage} already ran in this output folder with "
+                + ", ".join(f"{key}={shown(record['settings'].get(key))}" for key in changed)
+                + "; the settings now give "
+                + ", ".join(f"{key}={shown(now.get(key))}" for key in changed)
+                + ". The pipeline would keep the old stage's results. Use a new output folder for the new settings."
             )
     return problems
 
@@ -730,6 +783,9 @@ def execute_workflow_stage(
             action, cwd, environment = _reference_action(stage, work_subject, commands, workflow, parameters or {})
             actions = [action]
         fingerprint = _stage_fingerprint(actions)
+        # The fingerprint holds the command line only; the lab scripts get the profile and
+        # SH_ORDER through the environment, so their settings are compared on their own.
+        settings = stage_settings(stage, workflow, parameters or {})
         marker = output_dir / "files" / "preprocessing_work" / "state" / f"{stage}.json"
         if resume and marker.is_file():
             previous = json.loads(marker.read_text(encoding="utf-8"))
@@ -738,6 +794,7 @@ def execute_workflow_stage(
             if (
                 previous.get("sourceFingerprint") == source_before["fingerprint"]
                 and previous.get("actionFingerprint") == fingerprint
+                and previous.get("settings", {}) == settings
                 and previous.get("outputHashes") == hashes
                 and validation["ready"]
             ):
@@ -774,7 +831,7 @@ def execute_workflow_stage(
             "workSubject": str(work_subject), "commands": [list(item) for item in actions],
             "logs": logs, "validation": validation, "outputHashes": _output_hashes(validation),
             "completedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "provenance": provenance["policy"],
-            "distortionCorrectedInput": copies_input,
+            "distortionCorrectedInput": copies_input, "settings": settings,
         }
         write_json_atomic(marker, marker_value)
         return {

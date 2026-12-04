@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,11 +18,13 @@ sys.path.insert(0, str(ROOT))
 
 from workflow.planner import STAGE_COMMANDS, inventory_subject, plan_workflow
 from workflow.workflow_executor import (
+    REFERENCE_SCRIPTS,
+    STAGE_PROFILE_KEYS,
     build_dwi_correction_actions,
     build_fmri_correction_actions,
     execute_workflow_stage,
     profile_mismatches,
-    stale_correction_stages,
+    stale_stages,
     unique_directions,
 )
 
@@ -285,7 +288,7 @@ class WorkflowExecutorTests(unittest.TestCase):
                 ["complete", "complete"],
                 [row["state"] for row in plan["stages"] if row["id"] in ("dwi_correction", "fmri_correction")],
             )
-            self.assertEqual([], stale_correction_stages(corrected, output, plan))
+            self.assertEqual([], stale_stages(corrected, {}, output, plan))
             for settings, stages in (
                 ({}, ["dwi_correction", "fmri_correction"]),
                 ({"distortion_corrected_input": False}, ["dwi_correction", "fmri_correction"]),
@@ -293,12 +296,12 @@ class WorkflowExecutorTests(unittest.TestCase):
                 ({"distortion_corrected_input": True, "bold_topup_fieldmaps": True}, ["fmri_correction"]),
             ):
                 with self.subTest(settings=settings):
-                    found = stale_correction_stages(settings, output, plan)
+                    found = stale_stages(settings, {}, output, plan)
                     self.assertEqual(stages, [message.split()[0] for message in found])
                     self.assertTrue(all("new output folder" in message for message in found))
             # Stages that have not finished have nothing to compare.
             pending = {"stages": [{"id": "dwi_correction", "state": "pending"}, {"id": "fmri_correction", "state": "pending"}]}
-            self.assertEqual([], stale_correction_stages({}, output, pending))
+            self.assertEqual([], stale_stages({}, {}, output, pending))
 
     def test_declared_corrected_input_keeps_every_rest_run_and_refuses_mixed_tr(self) -> None:
         """ABCD has four rest runs and its historical database used them all."""
@@ -562,6 +565,73 @@ class WorkflowExecutorTests(unittest.TestCase):
             self.assertEqual(script.resolve(), Path(runner.calls[0][1]))
             self.assertNotIn(str(subject.resolve()), " ".join(runner.calls[0]))
             self.assertTrue(Path(result["workSubject"]).is_dir())
+
+    def test_a_profile_setting_changed_after_its_stage_is_found_at_the_next_start(self) -> None:
+        """The command fingerprint holds `bash <script>` only; the profile reaches the script
+        through the environment. Each stage records the settings it read, and only a change
+        to those stops the next start: SH_ORDER may still change while fodf_tissue is the
+        stage that blocked, after registration has finished."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subject = make_raw_bids_subject(root / "input")
+            (subject / "dwi_pipeline").mkdir()
+            scripts = root / "approved-scripts"
+            scripts.mkdir()
+            (scripts / "preproc_step2_t1_dwi_registration.sh").write_text("#!/bin/bash\n", encoding="utf-8")
+            config = root / "profile.conf"
+            config.write_text("DATASET_NAME=Mine\nSHELL_POLICY=nearest_1000\nFODF_BVALS=(0 1000)\n", encoding="utf-8")
+            output = root / "output"
+            workflow = {"reference_scripts_dir": str(scripts), "preprocessing_config": str(config)}
+
+            def run() -> dict:
+                return execute_workflow_stage(
+                    "t1_dwi_registration", subject, output, {"bash": "/bin/bash"}, workflow,
+                    runner=OutputCreatingRunner("t1_dwi_registration"),
+                )
+
+            self.assertEqual("complete", run()["state"])
+            marker = output / "files" / "preprocessing_work" / "state" / "t1_dwi_registration.json"
+            self.assertEqual(
+                {"SHELL_POLICY": "nearest_1000", "DTI_BVALS": None, "FODF_BVALS": "(0 1000)", "FODF_TOLERANCE": None},
+                json.loads(marker.read_text(encoding="utf-8"))["settings"],
+            )
+            plan = {"stages": [{"id": "t1_dwi_registration", "state": "complete"}, {"id": "fodf_tissue", "state": "pending"}]}
+            self.assertEqual([], stale_stages(workflow, {}, output, plan))
+            # Settings of a stage that has not finished, and comments, change nothing.
+            config.write_text(config.read_text(encoding="utf-8") + "SH_ORDER=8  # was 6\n", encoding="utf-8")
+            self.assertEqual([], stale_stages(workflow, {"sh_order": 8}, output, plan))
+            self.assertEqual("skipped_complete", run()["state"])
+            # A setting the finished stage read is named with both values.
+            config.write_text(config.read_text(encoding="utf-8").replace("(0 1000)", "(0 1000 2000)"), encoding="utf-8")
+            found = stale_stages(workflow, {}, output, plan)
+            self.assertEqual(1, len(found), found)
+            self.assertIn("t1_dwi_registration already ran", found[0])
+            self.assertIn("FODF_BVALS=(0 1000); the settings now give FODF_BVALS=(0 1000 2000)", found[0])
+            # The stage itself, if asked, no longer reuses its outputs: the settings are part of its record.
+            self.assertEqual("complete", run()["state"])
+            self.assertEqual([], stale_stages(workflow, {}, output, plan))
+            # A marker written before settings were recorded is not compared for them.
+            record = json.loads(marker.read_text(encoding="utf-8"))
+            del record["settings"]
+            marker.write_text(json.dumps(record), encoding="utf-8")
+            config.write_text(config.read_text(encoding="utf-8").replace("nearest_1000", "all"), encoding="utf-8")
+            self.assertEqual([], stale_stages(workflow, {}, output, plan))
+
+    def test_stage_profile_keys_cover_what_the_shipped_scripts_read(self) -> None:
+        """A profile setting a script reads but STAGE_PROFILE_KEYS does not list could change
+        after its stage finished and go unnoticed."""
+        profile_keys = set()
+        for profile in DATASETS.glob("*/profile*.conf"):
+            profile_keys |= set(re.findall(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=", profile.read_text(encoding="utf-8"), re.M))
+        self.assertIn("SH_ORDER", profile_keys)
+        for stage, name in REFERENCE_SCRIPTS.items():
+            script = SHIPPED / name
+            if not script.is_file():  # psc's script is not shipped with the pipeline
+                continue
+            text = script.read_text(encoding="utf-8")
+            read = {key for key in profile_keys if re.search(rf"\$\{{?{key}\b", text)}
+            with self.subTest(stage=stage):
+                self.assertLessEqual(read, set(STAGE_PROFILE_KEYS.get(stage, ())))
 
     def test_reference_stage_can_reach_commands_found_outside_path(self) -> None:
         """Inspection may find a command in an isolated prefix; the stage script calls it by

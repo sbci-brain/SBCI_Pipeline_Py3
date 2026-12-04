@@ -375,7 +375,7 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `…/sbci_local.json is missing`, `output folder … does not exist` | `IN` needs the configuration file; `OUT` is never created for you. |
 | `refusing a path under …` | `IN` or `OUT` is under a folder a site listed in `SBCI_READONLY_ROOTS`; use a run folder elsewhere. |
 | `STOPPED: preprocessing call N failed` | The line above it names the issue; `OUT/logs/call_N.err` has the stage's own output. Fix the cause and submit again: the run resumes at that stage. |
-| `… already ran in this output folder and …` (`stale_stage`) | `distortion_corrected_input` or `bold_topup_fieldmaps` changed after a correction stage finished in this `OUT`. A stage that has finished is not redone, so submit the new settings with a new, empty `OUT`. |
+| `… already ran in this output folder …` (`stale_stage`) | A setting that a finished stage used changed in this `OUT`: `distortion_corrected_input` or `bold_topup_fieldmaps` for the correction stages, or a profile setting such as `FODF_BVALS` or `SH_ORDER` (the message names it, with the old and new value). A stage that has finished is not redone, so submit the new settings with a new, empty `OUT`. Settings of the stage that stopped, or of later ones, can be changed in place. |
 | `the image … does not set …` | The `.sif` is not the one `get_image.sbatch` fetches. |
 
 ## Layout

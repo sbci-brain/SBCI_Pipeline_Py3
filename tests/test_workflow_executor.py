@@ -15,12 +15,13 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from workflow.planner import STAGE_COMMANDS
+from workflow.planner import STAGE_COMMANDS, inventory_subject, plan_workflow
 from workflow.workflow_executor import (
     build_dwi_correction_actions,
     build_fmri_correction_actions,
     execute_workflow_stage,
     profile_mismatches,
+    stale_correction_stages,
     unique_directions,
 )
 
@@ -265,6 +266,39 @@ class WorkflowExecutorTests(unittest.TestCase):
             self.assertEqual([], runner.calls)
             with self.assertRaisesRegex(RuntimeError, "TotalReadoutTime"):
                 build_dwi_correction_actions(Path(result["workSubject"]), {}, {})
+
+    def test_a_route_changed_after_the_copy_stages_is_found_at_the_next_start(self) -> None:
+        """Raw data first declared corrected: the copy stages write the files the correction
+        writes, so the planner reads both stages as finished under the raw setting too and the
+        next start would go on with uncorrected data. The marker still says how each ran."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subject = make_raw_bids_subject(root / "input")
+            (subject / "dwi" / "sub-001_dir-AP_dwi.json").write_text(json.dumps({"RepetitionTime": 4.2}), encoding="utf-8")
+            output = root / "output"
+            corrected = {"distortion_corrected_input": True}
+            for stage in ("dwi_correction", "fmri_correction"):
+                result = execute_workflow_stage(stage, subject, output, {}, corrected, runner=OutputCreatingRunner("none"))
+                self.assertEqual("complete", result["state"], result)
+            plan = plan_workflow(inventory_subject(Path(result["workSubject"])), command_paths={})
+            self.assertEqual(
+                ["complete", "complete"],
+                [row["state"] for row in plan["stages"] if row["id"] in ("dwi_correction", "fmri_correction")],
+            )
+            self.assertEqual([], stale_correction_stages(corrected, output, plan))
+            for settings, stages in (
+                ({}, ["dwi_correction", "fmri_correction"]),
+                ({"distortion_corrected_input": False}, ["dwi_correction", "fmri_correction"]),
+                # Corrected DWI with raw BOLD and field maps: only the BOLD's route changed.
+                ({"distortion_corrected_input": True, "bold_topup_fieldmaps": True}, ["fmri_correction"]),
+            ):
+                with self.subTest(settings=settings):
+                    found = stale_correction_stages(settings, output, plan)
+                    self.assertEqual(stages, [message.split()[0] for message in found])
+                    self.assertTrue(all("new output folder" in message for message in found))
+            # Stages that have not finished have nothing to compare.
+            pending = {"stages": [{"id": "dwi_correction", "state": "pending"}, {"id": "fmri_correction", "state": "pending"}]}
+            self.assertEqual([], stale_correction_stages({}, output, pending))
 
     def test_declared_corrected_input_keeps_every_rest_run_and_refuses_mixed_tr(self) -> None:
         """ABCD has four rest runs and its historical database used them all."""
@@ -659,9 +693,14 @@ class WorkflowExecutorTests(unittest.TestCase):
             with self.subTest(config=str(config), settings=settings, tr=tr):
                 found = problems(config, settings, tr)
                 self.assertIn(error, found) if error else self.assertEqual("", found)
-        # A finished stage is not judged again on resume, and a profile without the setting is left alone.
+        # The route is still judged once the correction stages have finished (a contradiction
+        # left in place is how a changed route went unnoticed), but not for SBCI-ready input,
+        # which runs no correction; a finished fsfast is not judged again on resume.
         finished = {"stages": [{"id": "dwi_correction", "state": "complete"}, {"id": "fsfast", "state": "complete"}]}
-        self.assertEqual("", problems(adni, corrected, 0.8, finished))
+        self.assertIn("INPUT_ROUTE=raw", problems(adni, corrected, 0.8, finished))
+        self.assertEqual([], profile_mismatches(
+            {"preprocessing_config": str(adni), **corrected}, {"sbciReady": True}, finished))
+        self.assertEqual("", problems(adni, {}, 0.8, finished))
         with tempfile.TemporaryDirectory() as temp:
             custom = Path(temp) / "sbci_config"
             custom.write_text("DATASET_NAME=Mine\n", encoding="utf-8")

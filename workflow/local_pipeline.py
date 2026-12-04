@@ -37,6 +37,7 @@ from workflow.workflow_executor import (
     profile_warnings,
     profile_path,
     sc_only_run,
+    stale_correction_stages,
     template_problem,
 )
 
@@ -1133,6 +1134,12 @@ def main(argv: list[str] | None = None) -> int:
                 workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "profile_mismatch"})
                 workflow["plan"]["readyToRun"] = False
                 issues.append(issue("profile_mismatch", message, config_path))
+            # Checked here, at start-up, because the plan skips a finished stage without
+            # reaching the executor's own fingerprint check.
+            for message in stale_correction_stages(workflow_config, output_dir, workflow["plan"]):
+                workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "stale_stage"})
+                workflow["plan"]["readyToRun"] = False
+                issues.append(issue("stale_stage", message, config_path))
             # Shown by the preflight and in the job log; a warning never stops a run.
             workflow["plan"]["warnings"] = [
                 {"code": "profile_warning", "message": message}

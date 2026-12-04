@@ -298,7 +298,8 @@ off by default and is not covered by the validation records.
 OUT/
   config/                      sbci_local.json and the profile as they were used; versions.json
                                (the hash of the pipeline's files, the image, and the profile:
-                               profile, dataset_name, profile_status)
+                               profile, dataset_name, profile_status); history/<time>-<job>/
+                               keeps each start's sbci_local.json and profile
   logs/                        one .json and .err per stage call; inspect.json for the preflight
   local_adapter_manifest.json  the state of the preprocessing stages
   files/preprocessing_work/<subject>/     the work tree of the stages above
@@ -374,6 +375,7 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `…/sbci_local.json is missing`, `output folder … does not exist` | `IN` needs the configuration file; `OUT` is never created for you. |
 | `refusing a path under …` | `IN` or `OUT` is under a folder a site listed in `SBCI_READONLY_ROOTS`; use a run folder elsewhere. |
 | `STOPPED: preprocessing call N failed` | The line above it names the issue; `OUT/logs/call_N.err` has the stage's own output. Fix the cause and submit again: the run resumes at that stage. |
+| `… already ran in this output folder and …` (`stale_stage`) | `distortion_corrected_input` or `bold_topup_fieldmaps` changed after a correction stage finished in this `OUT`. A stage that has finished is not redone, so submit the new settings with a new, empty `OUT`. |
 | `the image … does not set …` | The `.sif` is not the one `get_image.sbatch` fetches. |
 
 ## Layout

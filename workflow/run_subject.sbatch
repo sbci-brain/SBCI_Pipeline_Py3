@@ -164,11 +164,16 @@ echo "host=$(hostname) job=${SLURM_JOB_ID:-none} pipeline=$PIPELINE stages=$STAG
 # The saved configuration, next to the outputs, so the run can be repeated.
 mkdir -p "$OUT/config"
 cp "$IN/sbci_local.json" "$OUT/config/sbci_local.json"
+# Each start's copy is kept as well, so a folder whose settings changed between starts
+# shows it: the copy above is the latest only.
+HISTORY="$OUT/config/history/$(date +%Y%m%dT%H%M%S)${SLURM_JOB_ID:+-$SLURM_JOB_ID}"
+mkdir -p "$HISTORY"
+cp "$IN/sbci_local.json" "$HISTORY/"
 # The profile: a path, or one in this folder by its relative name (datasets/adni/profile.conf).
 PROFILE=$(python3 -c 'import json, sys
 from workflow.workflow_executor import profile_path
 print(profile_path((json.load(open(sys.argv[1])).get("workflow") or {}).get("preprocessing_config")) or "")' "$IN/sbci_local.json")
-[ -s "$PROFILE" ] && cp "$PROFILE" "$OUT/config/"
+[ -s "$PROFILE" ] && cp "$PROFILE" "$OUT/config/" && cp "$PROFILE" "$HISTORY/"
 # The code this job runs: one hash over every file of the pipeline (not the image, not caches).
 PIPELINE_VERSION="$(basename "$PIPELINE")@$(find run_pipeline.py pipeline preprocessing corrections workflow datasets data -type f ! -path '*/__pycache__/*' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)"
 printf '{"pipeline": "%s", "pipeline_version": "%s", "container": "%s", "container_version": "%s", "stages": "%s"}\n' \

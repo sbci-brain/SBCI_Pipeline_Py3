@@ -363,6 +363,41 @@ def declared_input_route(workflow: Mapping[str, Any]) -> str:
     return "corrected_dwi_raw_bold" if workflow.get("bold_topup_fieldmaps") is True else "corrected"
 
 
+def corrected_input(stage: str, workflow: Mapping[str, Any]) -> bool:
+    """Whether these settings make a correction stage copy its input rather than correct it."""
+    return workflow.get("distortion_corrected_input") is True and stage in (
+        "dwi_correction", "fmri_correction",
+    ) and not (stage == "fmri_correction" and workflow.get("bold_topup_fieldmaps") is True)
+
+
+def stale_correction_stages(workflow: Mapping[str, Any], output_dir: Path, plan: Mapping[str, Any]) -> list[str]:
+    """Finished correction stages whose marker records another route than these settings take.
+
+    A stage counts as finished when its files exist, and the copy route writes the files the
+    correction writes, so without this a route changed in a used output folder keeps the
+    old stage: raw data first declared corrected would go on uncorrected. Only the
+    correction stages are compared; a profile changed after its stage ran is not seen here."""
+    state = output_dir / "files" / "preprocessing_work" / "state"
+    finished = {row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"}
+    problems: list[str] = []
+    for stage in ("dwi_correction", "fmri_correction"):
+        marker = state / f"{stage}.json"
+        if stage not in finished or not marker.is_file():
+            continue
+        ran_as_copy = json.loads(marker.read_text(encoding="utf-8")).get("distortionCorrectedInput")
+        if ran_as_copy is None:  # a validated handoff copy records no route
+            continue
+        if ran_as_copy != corrected_input(stage, workflow):
+            done = "copied the input as already corrected" if ran_as_copy else "corrected the distortion"
+            asked = "copied as already corrected" if not ran_as_copy else "corrected"
+            problems.append(
+                f"{stage} already ran in this output folder and {done}, but workflow.distortion_corrected_input "
+                f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}. The pipeline would keep "
+                "the old stage's results. Use a new output folder for the new settings."
+            )
+    return problems
+
+
 def profile_mismatches(workflow: Mapping[str, Any], inventory: Mapping[str, Any], plan: Mapping[str, Any]) -> list[str]:
     """Why the profile does not fit this subject and these settings, before any stage runs.
 
@@ -386,7 +421,10 @@ def profile_mismatches(workflow: Mapping[str, Any], inventory: Mapping[str, Any]
             # say the same of the DWI: only raw against corrected can disagree.
             dwi_half = {"corrected_dwi_raw_bold": "corrected"}
             differs = dwi_half.get(route, route) != dwi_half.get(declared, declared)
-        if route is not None and differs and pending & {"dwi_correction", "fmri_correction"}:
+        # Not only while a correction stage is pending: once they finish, a contradiction
+        # left in place is what lets a changed route go unnoticed. SBCI-ready input never
+        # runs a correction, so it has no route to contradict.
+        if route is not None and differs and not inventory.get("sbciReady"):
             problems.append(
                 f"{config} is written for INPUT_ROUTE={route} input, but workflow.distortion_corrected_input and "
                 f"workflow.bold_topup_fieldmaps describe {declared} input. Use the profile for this data or correct "
@@ -677,9 +715,7 @@ def execute_workflow_stage(
         raise ValueError(f"Unsupported workflow stage executor: {stage}")
     source_before = source_snapshot(subject.resolve())
     output_dir = output_dir.resolve()
-    corrected_input = workflow.get("distortion_corrected_input") is True and stage in (
-        "dwi_correction", "fmri_correction",
-    ) and not (stage == "fmri_correction" and workflow.get("bold_topup_fieldmaps") is True)
+    copies_input = corrected_input(stage, workflow)
     with execution_lock(output_dir):
         work_subject, provenance, created = ensure_work_subject(subject, output_dir)
         if stage == "dwi_correction":
@@ -697,7 +733,7 @@ def execute_workflow_stage(
         marker = output_dir / "files" / "preprocessing_work" / "state" / f"{stage}.json"
         if resume and marker.is_file():
             previous = json.loads(marker.read_text(encoding="utf-8"))
-            validation = validate_stage_outputs(stage, work_subject, corrected_input)
+            validation = validate_stage_outputs(stage, work_subject, copies_input)
             hashes = _output_hashes(validation)
             if (
                 previous.get("sourceFingerprint") == source_before["fingerprint"]
@@ -724,7 +760,7 @@ def execute_workflow_stage(
                     "stage": stage, "state": "failed_command", "exitCode": code,
                     "failedAction": index, "workSubject": str(work_subject), "logs": logs, "marker": None,
                 }
-        validation = validate_stage_outputs(stage, work_subject, corrected_input)
+        validation = validate_stage_outputs(stage, work_subject, copies_input)
         if source_snapshot(subject.resolve())["fingerprint"] != source_before["fingerprint"]:
             raise RuntimeError("Source subject changed during preprocessing; no completion marker was written.")
         if not validation["ready"]:
@@ -738,7 +774,7 @@ def execute_workflow_stage(
             "workSubject": str(work_subject), "commands": [list(item) for item in actions],
             "logs": logs, "validation": validation, "outputHashes": _output_hashes(validation),
             "completedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "provenance": provenance["policy"],
-            "distortionCorrectedInput": corrected_input,
+            "distortionCorrectedInput": copies_input,
         }
         write_json_atomic(marker, marker_value)
         return {

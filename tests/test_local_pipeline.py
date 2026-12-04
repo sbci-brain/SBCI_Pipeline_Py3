@@ -276,6 +276,60 @@ class LocalPipelineTests(unittest.TestCase):
                     self.assertEqual("profile_mismatch", manifest["workflow"]["plan"]["blockers"][0]["code"])
                     self.assertIn("RepetitionTime is 3 s", " ".join(row["message"] for row in manifest["issues"]))
 
+    def test_changed_correction_route_stops_before_any_stage(self) -> None:
+        """Raw data first declared corrected, then the setting fixed in the same output folder:
+        the copy stages read as finished, so without a start-up check the job went on to
+        prepare_data with uncorrected data. Unchanged settings must still resume."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            input_dir = root / "input"
+            (input_dir / "sub-001" / "dwi_pipeline").mkdir(parents=True)
+            inventory = {"raw": {"t1": "t1", "dwi": "dwi", "bold": "bold"}, "completed": {},
+                         "sbciReady": False, "pscReady": False,
+                         "rawMetadata": {"bold": {"repetitionTime": 3.0}}}
+            for mode, approved, corrected in (("inspect", False, False), ("preprocess", True, False), ("inspect", False, True)):
+                with self.subTest(mode=mode, corrected=corrected):
+                    output_dir = root / f"{mode}-{corrected}"
+                    state = output_dir / "files" / "preprocessing_work" / "state"
+                    state.mkdir(parents=True)
+                    for stage in ("dwi_correction", "fmri_correction"):
+                        (state / f"{stage}.json").write_text(json.dumps({
+                            "stage": stage, "state": "complete", "commands": [], "distortionCorrectedInput": True,
+                        }), encoding="utf-8")
+                    (input_dir / "sbci_local.json").write_text(json.dumps({
+                        "schema_version": "1.0", "mode": mode, "approved": approved,
+                        "workflow": {"distortion_corrected_input": corrected},
+                    }), encoding="utf-8")
+                    plan = {
+                        "readyToRun": True,
+                        "stages": [
+                            {"id": "dwi_correction", "state": "complete", "missingCommands": []},
+                            {"id": "fmri_correction", "state": "complete", "missingCommands": []},
+                            {"id": "prepare_data", "state": "pending", "missingCommands": []},
+                        ],
+                        "blockers": [],
+                    }
+                    with (
+                        mock.patch.object(local_pipeline, "inventory_subject", return_value=inventory),
+                        mock.patch.object(local_pipeline, "plan_workflow", return_value=plan),
+                        mock.patch.object(local_pipeline, "probe_commands", return_value={"commands": COMMANDS_FOR_PREPROCESS_TEST}),
+                        mock.patch.object(local_pipeline, "runtime_probe", return_value={"ready": True}),
+                        mock.patch.object(local_pipeline, "execute_prepare_data") as prepare,
+                        mock.patch.object(local_pipeline, "execute_workflow_stage_safely") as execute,
+                    ):
+                        local_pipeline.main(["--input", str(input_dir), "--output", str(output_dir)])
+                    prepare.assert_not_called()
+                    execute.assert_not_called()
+                    manifest = json.loads((output_dir / "local_adapter_manifest.json").read_text(encoding="utf-8"))
+                    stale = [row for row in manifest["workflow"]["plan"]["blockers"] if row.get("code") == "stale_stage"]
+                    if corrected:
+                        self.assertEqual([], stale)
+                        self.assertTrue(manifest["workflow"]["plan"]["readyToRun"])
+                        continue
+                    self.assertEqual("documented_blocked_local_preflight", manifest["status"])
+                    self.assertFalse(manifest["workflow"]["plan"]["readyToRun"])
+                    self.assertEqual(["dwi_correction", "fmri_correction"], [row["message"].split()[0] for row in stale])
+
     def test_preflight_warns_without_blocking(self) -> None:
         """An untested profile, or shells that are not the ones a profile lists, are shown in
         the plan as warnings; they are not issues and block nothing."""

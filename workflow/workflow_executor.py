@@ -21,7 +21,7 @@ from corrections.common import (
 )
 from corrections.dwi import build_dwi_correction_actions
 from corrections.fmri import bold_epi_fieldmaps, build_fmri_correction_actions
-from workflow.planner import inventory_subject
+from workflow.planner import corrected_bold_outputs, inventory_subject
 from workflow.preprocessing_executor import (
     CommandRunner,
     _action_fingerprint,
@@ -477,7 +477,11 @@ def stage_output_paths(stage: str, work_subject: Path, corrected_input: bool = F
             outputs["hifiB0"] = dwi / "hifi_b0.nii.gz"
         return outputs
     if stage == "fmri_correction":
-        return {"correctedBold": work_subject / "fmri" / "bold_distcorr.nii.gz"}
+        # Run 1 keeps its key, so a one-run marker written before multi-run correction still matches.
+        return {
+            "correctedBold" if index == 1 else f"correctedBoldRun{index:02d}": path
+            for index, path in enumerate(corrected_bold_outputs(work_subject), start=1)
+        }
     if stage == "prepare_data":
         return {
             "t1": pipeline / "t1.nii.gz",

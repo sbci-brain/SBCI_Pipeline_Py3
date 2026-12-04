@@ -24,6 +24,10 @@ HCP publishes no BIDS sidecars, so they are written from HCP's protocol:
 
 The two fieldmap images and the BOLD must share one voxel grid.
 
+`rfMRI_REST1_RL` may be added to `func/` with its own JSON (`PhaseEncodingDirection` `i`): it
+shares the day-1 fieldmap pair, and both REST1 runs are corrected and joined. The REST2 runs
+were acquired on day 2 with their own pair, so they belong in a folder of their own.
+
 In `sbci_local.json`: `"distortion_corrected_input": true`, `"bold_topup_fieldmaps": true` and
 `"preprocessing_config": "datasets/hcp-ya/profile.conf"`.
 

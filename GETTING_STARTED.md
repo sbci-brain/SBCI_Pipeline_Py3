@@ -398,8 +398,8 @@ $WORK/sub-01/in/
     fmap/  (only for some datasets)
 ```
 
-One T1-weighted image, one diffusion scan with its b-values, b-vectors and JSON, and one
-resting-state scan with its JSON. The JSON files come from the converter that made the
+One T1-weighted image, one diffusion scan with its b-values, b-vectors and JSON, and one or
+more resting-state runs, each with its JSON. Every run is used; the runs must share one TR. The JSON files come from the converter that made the
 NIfTI files (for example `dcm2niix`); the pipeline reads the timing and the phase-encoding
 direction from them and has no defaults for either.
 

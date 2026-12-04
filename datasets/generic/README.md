@@ -16,6 +16,9 @@ this profile does not check:
 | DWI and BOLD both corrected upstream (route `corrected`) | `true` | `false` |
 | DWI corrected upstream, BOLD with a spin-echo fieldmap pair (route `corrected_dwi_raw_bold`) | `true` | `true` |
 
+On every route each resting-state run in `func/` is corrected and used; the runs must share
+one TR, and each needs its own JSON.
+
 Never declare uncorrected data as corrected: the run would finish on uncorrected data. The
 JSON fields each route reads are those of the listed dataset with the same route:
 [`adni/`](../adni/README.md) (`raw`), [`abcd/`](../abcd/README.md) (`corrected`),

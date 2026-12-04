@@ -115,6 +115,29 @@ def make_raw_bids_subject(root: Path) -> Path:
     return subject
 
 
+def make_rest_runs(root: Path, sidecars: list[dict]) -> Path:
+    """A raw subject whose func/ holds one rest run per sidecar (TR 0.72 s unless given)."""
+    subject = make_raw_bids_subject(root)
+    for old in (subject / "func").iterdir():
+        old.unlink()
+    for run, sidecar in enumerate(sidecars, start=1):
+        stem = subject / "func" / f"sub-001_task-rest_run-{run:02d}_bold"
+        Path(f"{stem}.nii.gz").write_bytes(f"bold-{run}".encode())
+        Path(f"{stem}.json").write_text(json.dumps({"RepetitionTime": 0.72, **sidecar}), encoding="utf-8")
+    return subject
+
+
+def write_epi_pair(subject: Path, intended_for: list[str] | None = None) -> None:
+    """An AP (j-) / PA (j) spin-echo pair in fmap/, optionally naming its runs in IntendedFor."""
+    (subject / "fmap").mkdir(exist_ok=True)
+    for direction, pe in (("AP", "j-"), ("PA", "j")):
+        (subject / "fmap" / f"sub-001_dir-{direction}_epi.nii.gz").write_bytes(b"epi")
+        sidecar = {"PhaseEncodingDirection": pe, "TotalReadoutTime": 0.05}
+        if intended_for is not None:
+            sidecar["IntendedFor"] = intended_for
+        (subject / "fmap" / f"sub-001_dir-{direction}_epi.json").write_text(json.dumps(sidecar), encoding="utf-8")
+
+
 def command_map(*names: str) -> dict[str, str]:
     return {name: f"/mock/bin/{name}" for name in names}
 
@@ -375,6 +398,73 @@ class WorkflowExecutorTests(unittest.TestCase):
                 build_fmri_correction_actions(
                     subject, command_map("fslmerge", "topup", "applytopup"), {"bold_topup_fieldmaps": True},
                 )
+
+    def test_fmri_builder_topup_route_corrects_every_rest_run_with_its_own_direction(self) -> None:
+        """HCP-YA REST1_LR and REST1_RL share one pair and differ in direction."""
+        with tempfile.TemporaryDirectory() as temp:
+            subject = make_rest_runs(Path(temp), [{"PhaseEncodingDirection": "j"}, {"PhaseEncodingDirection": "j-"}])
+            write_epi_pair(subject)
+            actions = build_fmri_correction_actions(
+                subject, command_map("fslmerge", "topup", "applytopup"), {"bold_topup_fieldmaps": True},
+            )
+            fmri = subject / "fmri"
+            self.assertEqual([b"bold-1", b"bold-2"], [(fmri / n).read_bytes() for n in ("bold.nii.gz", "bold_run-02.nii.gz")])
+        self.assertEqual(["fslmerge", "topup", "applytopup", "applytopup"], [Path(a[0]).name for a in actions])
+        self.assertIn("--inindex=2", actions[2])  # run 1 is PE j, the PA image
+        self.assertIn("--inindex=1", actions[3])  # run 2 is PE j-, the AP image
+        self.assertEqual(["bold_distcorr", "bold_distcorr_run-02"], [Path(a[-1].split("=", 1)[1]).name for a in actions[2:]])
+
+    def test_fmri_builder_fugue_route_corrects_every_rest_run_with_its_own_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            subject = make_rest_runs(Path(temp), [
+                {"PhaseEncodingDirection": "j", "EffectiveEchoSpacing": 0.00036},
+                {"PhaseEncodingDirection": "j-", "EffectiveEchoSpacing": 0.00058},
+            ])
+            (subject / "dwi" / "field_hz.nii.gz").write_bytes(b"field")
+            (subject / "dwi" / "hifi_b0.nii.gz").write_bytes(b"b0")
+            actions = build_fmri_correction_actions(subject, command_map("fslmaths", "bet", "flirt", "fugue"))
+        fugues = [a for a in actions if a[0].endswith("fugue")]
+        self.assertEqual(2, len(fugues))
+        self.assertEqual(
+            [("--dwell=0.00036", "--unwarpdir=y", "bold_distcorr.nii.gz"),
+             ("--dwell=0.00058", "--unwarpdir=y-", "bold_distcorr_run-02.nii.gz")],
+            [(f[2], f[6], Path(f[8]).name) for f in fugues],
+        )
+        # Run 2 unwarps its own copy inside its own brain mask.
+        self.assertEqual(
+            ("bold_run-02.nii.gz", "mean_bold_brain_run-02_mask.nii.gz"),
+            (Path(fugues[1][4]).name, Path(fugues[1][5].split("=", 1)[1]).name),
+        )
+
+    def test_fmri_builder_refuses_what_a_later_run_lacks_instead_of_borrowing_it(self) -> None:
+        epi = {"bold_topup_fieldmaps": True}
+        for runs, workflow, intended, error in (
+            ([{"EffectiveEchoSpacing": 0.0005, "PhaseEncodingDirection": "j"}, {"PhaseEncodingDirection": "j"}], {}, None, "EffectiveEchoSpacing"),
+            ([{"PhaseEncodingDirection": "j"}, {}], epi, None, "PhaseEncodingDirection is missing"),
+            ([{"PhaseEncodingDirection": "j", "RepetitionTime": 0.72}, {"PhaseEncodingDirection": "j", "RepetitionTime": 2.0}], epi, None, "different TRs"),
+            ([{"PhaseEncodingDirection": "j"}, {"PhaseEncodingDirection": "j-"}], epi, ["func/sub-001_task-rest_run-01_bold.nii.gz"], "not IntendedFor sub-001_task-rest_run-02"),
+        ):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as temp:
+                subject = make_rest_runs(Path(temp), runs)
+                write_epi_pair(subject, intended)
+                (subject / "dwi" / "field_hz.nii.gz").write_bytes(b"field")
+                (subject / "dwi" / "hifi_b0.nii.gz").write_bytes(b"b0")
+                with self.assertRaisesRegex(RuntimeError, error):
+                    build_fmri_correction_actions(
+                        subject, command_map("fslmaths", "bet", "flirt", "fugue", "fslmerge", "topup", "applytopup"), workflow,
+                    )
+
+    def test_fmri_correction_is_complete_only_when_every_run_is_corrected(self) -> None:
+        from workflow.planner import inventory_subject
+        from workflow.workflow_executor import stage_output_paths
+        with tempfile.TemporaryDirectory() as temp:
+            subject = make_rest_runs(Path(temp), [{}, {}])
+            (subject / "fmri").mkdir()
+            (subject / "fmri" / "bold_distcorr.nii.gz").write_bytes(b"run-1")
+            self.assertFalse(inventory_subject(subject)["completed"]["fmri_correction"])
+            (subject / "fmri" / "bold_distcorr_run-02.nii.gz").write_bytes(b"run-2")
+            self.assertTrue(inventory_subject(subject)["completed"]["fmri_correction"])
+            self.assertEqual(["correctedBold", "correctedBoldRun02"], list(stage_output_paths("fmri_correction", subject)))
 
     def test_dwi_builder_takes_the_synb0_b0_from_a_b0_volume(self) -> None:
         """Volume 0 is not always b=0 (review 2026-10-05, finding 6)."""

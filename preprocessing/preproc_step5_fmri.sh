@@ -7,7 +7,8 @@
 # acquisition parameters:
 #   - TR = 3 s  (not 2.5 s)                    -- FMRI_TR, see the timing block below
 #   - 48 slices, Siemens interleaved ordering  -- FMRI_STC
-#   - Single run per subject (no run-* in filename)
+#   - One or more rest runs: fmri/bold_distcorr.nii.gz is run 1, and
+#     fmri/bold_distcorr_run-NN.nii.gz each further run (ADNI has one)
 #   - Input BOLD is the distortion-corrected image from fmri_correction
 #     (fmri/bold_distcorr.nii.gz); the stage stops if it is absent
 #   - No pre-computed motion .tsv files; FSFast handles motion correction
@@ -143,7 +144,7 @@ if [ ! -f "${RUN_DIR}/f.nii.gz" ]; then
     fi
     echo "Using B0-corrected BOLD: ${BOLD_CORRECTED}"
     cp "$BOLD_CORRECTED" "${RUN_DIR}/f.nii.gz"
-    # Further rest runs (a distortion-corrected-input copy keeps them all, e.g. ABCD's
+    # Further rest runs (fmri_correction corrects every run on every route, e.g. ABCD's
     # four): bold_distcorr_run-NN.nii.gz -> fsfast/bold/0NN. preproc-sess, mkanalysis
     # (-per-run) and the residual export below already process every run directory.
     for _extra in "$(dirname "$BOLD_CORRECTED")"/bold_distcorr_run-*.nii.gz; do

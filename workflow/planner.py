@@ -241,6 +241,22 @@ def bold_run_tr(bold: Path) -> float | None:
     return tr if tr is not None else _nifti_tr_seconds(bold)
 
 
+def bold_run_metadata(bold: Path) -> dict[str, Any]:
+    """A rest run's own BIDS JSON, normalised as the inventory does for the first run."""
+    return _normalize_metadata(_read_json(_sidecar(bold, ".json"))[0], modality="bold")
+
+
+def run_suffix(index: int) -> str:
+    """Run 1 keeps the single-run file names; run N adds _run-NN."""
+    return "" if index == 1 else f"_run-{index:02d}"
+
+
+def corrected_bold_outputs(subject: Path) -> list[Path]:
+    """fmri_correction's outputs: one bold_distcorr[_run-NN].nii.gz per rest run, at least one."""
+    count = max(1, len(rest_bold_runs(subject)))
+    return [subject / "fmri" / f"bold_distcorr{run_suffix(index)}.nii.gz" for index in range(1, count + 1)]
+
+
 def looks_like_subject(path: Path) -> bool:
     """Return true for raw BIDS, partially processed, or SBCI-ready subjects."""
     if not path.is_dir():
@@ -330,7 +346,8 @@ def inventory_subject(subject: Path, *, sc_only: bool = False) -> dict[str, Any]
         "dwi_correction": all(_nonempty(subject / "dwi" / name) for name in (
             "eddy_corrected_data.nii.gz", "eddy_corrected_data.eddy_rotated_bvecs", "ap_dwi.bval",
         )),
-        "fmri_correction": _nonempty(subject / "fmri" / "bold_distcorr.nii.gz"),
+        # Every rest run's output: a job stopped after run 1 must not read as complete.
+        "fmri_correction": all(_nonempty(path) for path in corrected_bold_outputs(subject)),
         # All four prepared inputs, matching validate_prepare_outputs: a run that
         # dies after converting data.nii.gz but before the gradients must not
         # read as complete, or the planner skips straight past it.

@@ -51,8 +51,8 @@ FreeSurfer licence. Leave `distortion_corrected_input` and `bold_topup_fieldmaps
   from the T1, then topup and eddy correct the series. The dataset also holds spin-echo
   AP/PA pairs in `fmap/`; this route does not read them, and `download.sh` does not fetch
   them.
-- BOLD: TR 0.8 s, 2.4 mm, multiband 6, 383 frames per run. The first rest run is processed.
-  It is unwarped with FUGUE, using the field map topup estimated from the DWI. No
+- BOLD: TR 0.8 s, 2.4 mm, multiband 6, 383 frames per run. `download.sh` fetches the first rest
+  run; with further runs in `func/`, every run is processed. Each run is unwarped with FUGUE, using the field map topup estimated from the DWI. No
   slice-timing correction (`FMRI_STC=none`); FSFast's own motion estimates are the
   regressors.
 - The settings are those of [`../abcd/`](../abcd/), whose input is the ABCD study's data

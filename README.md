@@ -131,6 +131,12 @@ IN/
     fmap/  *_epi.nii.gz  *_epi.json          (route corrected_dwi_raw_bold only)
 ```
 
+Every resting-state run in `func/` is corrected and used, on every route, and the SBCI stage
+joins them into one functional matrix. The runs must share one TR, and each needs its own
+JSON: nothing is taken from another run's. On route `corrected_dwi_raw_bold` one `fmap/` pair
+corrects every run, so give the folder only the runs that pair was acquired for; a pair whose
+JSON has `IntendedFor` must name each of them.
+
 There are three input routes. A dataset's profile names the route it is written for, and the
 preflight stops when `sbci_local.json` describes another.
 
@@ -272,7 +278,7 @@ those files exist, and a rerun starts at the first stage that is not.
 | Stage | What happens | Tools | Leaves (under the subject's work folder) |
 |---|---|---|---|
 | `dwi_correction` | Route `raw`: Synb0-DISCO makes an undistorted b0 from the T1, topup estimates the field, eddy corrects distortion, eddy currents and motion. Other routes: a copy. (`corrections/dwi.py`) | Synb0-DISCO, FSL topup and eddy | `dwi/eddy_corrected_data.nii.gz`, the rotated b-vectors; on route `raw` also `dwi/field_hz.nii.gz` |
-| `fmri_correction` | Unwarps the BOLD: FUGUE with the DWI's field map, or topup on the fieldmap pair, or a copy. (`corrections/fmri.py`) | FSL fugue, flirt, topup, applytopup | `fmri/bold_distcorr.nii.gz` |
+| `fmri_correction` | Unwarps the BOLD: FUGUE with the DWI's field map, or topup on the fieldmap pair, or a copy. (`corrections/fmri.py`) | FSL fugue, flirt, topup, applytopup | `fmri/bold_distcorr.nii.gz`, and `bold_distcorr_run-NN.nii.gz` for each further rest run |
 | `prepare_data` | Reorients the images and the gradient table. | MRtrix3 `mrconvert`, scilpy | `dwi_pipeline/t1.nii.gz`, `data.nii.gz`, `flip_x.bval`, `flip_x.bvec` |
 | `t1_dwi_registration` | Brain extraction, N4 bias correction, denoising, shell selection, the tensor fit, and registration of the T1 to diffusion space. (`preprocessing/preproc_step2_t1_dwi_registration.sh`) | FSL, ANTs, MRtrix3, scilpy | `diffusion/dti/fa.nii.gz`, `md.nii.gz`, `structure/t1_warped.nii.gz`, `diffusion/dwi_fodf.nii.gz` |
 | `freesurfer` | `recon-all` on the registered T1; the Destrieux parcellation carried to diffusion space. (`preproc_step3_t1_freesurfer.sh`) | FreeSurfer 6.0.0, ANTs | `structure/t1_freesurfer/` (white, pial, sphere, inflated surfaces; `wmparc`), `structure/aparc.a2009s+aseg.nii.gz` |

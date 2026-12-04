@@ -18,9 +18,11 @@ pipeline's, moved to Python 3 and scilpy 2.x; around them is a workflow that pla
 stages, checks each one's outputs, resumes after an interruption and runs everything in the
 `sbci-full` image.
 
-**Status: release 20261123.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
+**Status: release 20261204.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
 Adult has run end to end on this layout; the numbers are in each dataset's `validation.md`
-([Settings](#settings)).
+([Settings](#settings)). Since those runs the gradient table follows the DWI's storage order
+and every rest run is corrected on every route; for one-run input with its DWI stored LAS
+or RAS, neither changes a command.
 
 ## Start here
 

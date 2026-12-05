@@ -224,9 +224,10 @@ def build_prepare_actions(work_subject: Path, commands: dict[str, str | None]) -
     #
     # mrconvert below rewrites the image in RAS order, and the x negation after it is right
     # for a file stored LAS or RAS only. For any other storage order the table is first turned
-    # into the FSL table of the RAS copy (workflow/gradient_orientation.py), under its own name
-    # so that a stage run before this fix is not taken as done. LAS and RAS keep grad.* as
-    # they were, so their commands and results are unchanged.
+    # into the FSL table of the RAS copy (workflow/gradient_orientation.py), under its own name:
+    # the planner skips a finished stage, so stale_stages stops a folder whose marker staged
+    # grad.* for such a DWI (a stage run before this fix). LAS and RAS keep grad.* as they
+    # were, so their commands and results are unchanged.
     try:
         orientation = read_orientation(corrected_dwi)
     except OrientationError as exc:

@@ -31,6 +31,8 @@ from workflow.gradient_orientation import (  # noqa: E402
     read_table,
 )
 from workflow.preprocessing_executor import build_prepare_actions, validate_prepare_outputs  # noqa: E402
+from workflow.restart import plan_restart  # noqa: E402
+from workflow.workflow_executor import stale_stages  # noqa: E402
 
 LETTERS = {"R": (0, 1), "L": (0, -1), "A": (1, 1), "P": (1, -1), "S": (2, 1), "I": (2, -1)}
 ALL_ORDERS = ["".join(letters) for axes in itertools.permutations(("RL", "AP", "SI"))
@@ -272,6 +274,33 @@ class PrepareStepTests(unittest.TestCase):
             (subject / "dwi" / "eddy_corrected_data.nii.gz").write_bytes(nifti_gz("LPS", sform=False))
             with self.assertRaisesRegex(RuntimeError, "cannot be matched to the DWI: .*neither an sform nor a qform"):
                 build_prepare_actions(subject, COMMANDS)
+
+    def test_a_prepare_step_run_before_the_fix_stops_the_next_start(self) -> None:
+        """The planner takes prepare_data as done once its four files exist, so a table staged as
+        grad.* for a DWI stored other than LAS or RAS would be kept on resume."""
+        plan = {"stages": [{"id": "prepare_data", "state": "complete"}]}
+        for codes, before_fix, stops in (
+            ("LPS", True, True), ("PSR", True, True), ("LPS", False, False), ("LAS", True, False), ("RAS", False, False),
+        ):
+            with self.subTest(stored=codes, before_fix=before_fix), tempfile.TemporaryDirectory() as temp:
+                output = Path(temp)
+                work = corrected_subject(output / "files" / "preprocessing_work", codes, self.BVEC)
+                commands = build_prepare_actions(work, COMMANDS)
+                if before_fix:  # it staged grad.* whatever the order
+                    commands = [[arg.replace("grad_ras.", "grad.") for arg in argv] for argv in commands]
+                state = output / "files" / "preprocessing_work" / "state"
+                state.mkdir()
+                (state / "dwi_correction.json").write_text("{}", encoding="utf-8")  # no workTree, as before 20261204b
+                (state / "prepare_data.json").write_text(
+                    json.dumps({"workSubject": str(work), "commands": commands}), encoding="utf-8")
+                found = stale_stages({}, {}, output, plan)
+                self.assertEqual(["prepare_data"] if stops else [], [stage for stage, _ in found])
+                if stops:
+                    self.assertIn(f"eddy_corrected_data.nii.gz is stored {codes}", found[0][1])
+                    # The stage it names is one restart_from takes: the first, which sets the whole tree aside.
+                    self.assertIn("workflow.restart_from to dwi_correction", found[0][1])
+                    self.assertIsNone(plan_restart("dwi_correction", ["prepare_data"], output, "sub-001")["problem"])
+                    self.assertIsNotNone(plan_restart("prepare_data", ["prepare_data"], output, "sub-001")["problem"])
 
     def test_the_prepared_image_must_be_stored_ras(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

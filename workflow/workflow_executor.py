@@ -21,7 +21,8 @@ from corrections.common import (
 )
 from corrections.dwi import build_dwi_correction_actions
 from corrections.fmri import bold_epi_fieldmaps, build_fmri_correction_actions
-from workflow.planner import corrected_bold_outputs, inventory_subject
+from workflow.gradient_orientation import OrientationError, read_orientation
+from workflow.planner import STAGE_ORDER, corrected_bold_outputs, inventory_subject
 from workflow.preprocessing_executor import (
     CommandRunner,
     _action_fingerprint,
@@ -418,7 +419,11 @@ def stale_stages(
     would go on uncorrected (the copy route writes the files the correction writes), and a
     changed SH_ORDER would leave the old fODF. Settings of stages that have not finished
     stay free to change, as when a stage blocks and names one. A marker written before
-    settings were recorded is not compared for them."""
+    settings were recorded is not compared for them.
+
+    A prepare_data that ran under a release before 20261204 wrote its gradient table for a DWI
+    stored LAS or RAS, and is stopped if the DWI is stored otherwise: since then that table is
+    reoriented and staged as grad_ras.*, which the marker's commands show."""
     state = output_dir / "files" / "preprocessing_work" / "state"
     finished = [row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"]
     problems: list[tuple[str, str]] = []
@@ -430,6 +435,25 @@ def stale_stages(
         if not marker.is_file():
             continue
         record = json.loads(marker.read_text(encoding="utf-8"))
+        if stage == "prepare_data" and not any(
+            Path(str(arg)).name == "grad_ras.bvec" for argv in record.get("commands", []) for arg in argv
+        ):
+            dwi = state.parent / Path(str(record.get("workSubject", ""))).name / "dwi" / "eddy_corrected_data.nii.gz"
+            try:
+                stored = read_orientation(dwi)
+            except OrientationError:  # missing or unreadable: nothing to tell from
+                stored = None
+            if stored is not None and stored.needs_reorientation:
+                # Its marker predates the work-tree records (20261204b), so restart_from can
+                # set aside only the whole tree: name the first stage that ran here.
+                first = next(item for item in STAGE_ORDER if (state / f"{item}.json").is_file())
+                problems.append((stage,
+                    f"prepare_data already ran in this output folder under a release before 20261204, which "
+                    f"wrote the gradient table for a DWI stored LAS or RAS, but {dwi.name} is stored "
+                    f"{stored.codes}: the directions in flip_x.bvec do not match data.nii.gz, and every later "
+                    "stage used them. The pipeline would keep the old results. Use a new output folder, or set "
+                    f"workflow.restart_from to {first} to set aside every stage's results here and run them all again."
+                ))
         ran_as_copy = record.get("distortionCorrectedInput")  # None on a validated handoff copy
         if stage in ("dwi_correction", "fmri_correction") and ran_as_copy is not None \
                 and ran_as_copy != corrected_input(stage, workflow):

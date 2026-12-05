@@ -30,10 +30,12 @@ import math
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -306,6 +308,15 @@ state = run / "driver_done.json"
 done = json.loads(state.read_text()) if state.is_file() and out.name != "inspect" else []
 execution, status, code = None, "completed_local_workflow_plan", 0
 out.mkdir(parents=True, exist_ok=True)
+if os.environ.get("DRIVER_WAITS") and mode == "preprocess" and out.name != "sbci_output":
+    # A stage under way when the job is cancelled: stop on SIGTERM as the pipeline does.
+    import signal, time
+    def stop(signum, frame):
+        (run / "driver_got_sigterm").write_text("")
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, stop)
+    (run / "driver_waiting").write_text("")
+    time.sleep(60)
 if out.name == "sbci_output" and os.environ.get("DRIVER_FAILS_AT") == "sbci":
     # As the driver does when its checks of the subject stop the SBCI stage: nothing runs, exit 0.
     done = [stage for stage in order if stage != "sbci"]
@@ -361,7 +372,7 @@ def job_folder(temp: Path, pipeline: Path = ROOT) -> Path:
 
 
 def run_job(temp: Path, out: Path, workflow: dict[str, Any], *arguments: str, pipeline: Path = ROOT,
-            fails_at: str = "", stale: bool = False) -> dict[str, Any]:
+            fails_at: str = "", stale: bool = False, cancel: bool = False) -> dict[str, Any]:
     """workflow/run_subject.sbatch on a made-up subject, inside a pretended image: what it
     printed (times, the host and the temporary folder written as <...>), the calls it made of
     the driver since the folder was made, and the versions.json it wrote."""
@@ -376,9 +387,19 @@ def run_job(temp: Path, out: Path, workflow: dict[str, Any], *arguments: str, pi
         "SBCI_ENV": str(temp / "env"), "SBCI_CORE_PY": str(temp / "env" / "bin" / "python3"),
         "SBCI_TEMPLATE_DIR": str(temp), "PYTHONPATH": str(temp / "no_analysis_package"),
         "PYTHONDONTWRITEBYTECODE": "1", "DRIVER_FAILS_AT": fails_at, "DRIVER_STALE": "1" if stale else "",
+        "DRIVER_WAITS": "1" if cancel else "",
     }
-    done = subprocess.run([shutil.which("bash"), str(folder / "workflow" / "run_subject.sbatch"), *arguments, str(inp), str(out)],
-                          env=environment, capture_output=True, text=True)
+    command = [shutil.which("bash"), str(folder / "workflow" / "run_subject.sbatch"), *arguments, str(inp), str(out)]
+    if not cancel:
+        done = subprocess.run(command, env=environment, capture_output=True, text=True)
+    else:  # as Slurm cancels a job: SIGTERM to the job script alone, once a stage is under way
+        job = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.time() + 30
+        while not (out / "driver_waiting").exists() and time.time() < deadline:
+            time.sleep(0.05)
+        job.send_signal(signal.SIGTERM)
+        stdout, stderr = job.communicate(timeout=60)
+        done = subprocess.CompletedProcess(command, job.returncode, stdout, stderr)
 
     def tidy(text: str) -> list[str]:
         text = text.replace(str(inp), "<IN>").replace(str(out), "<OUT>").replace(str(temp), "<TEMP>")

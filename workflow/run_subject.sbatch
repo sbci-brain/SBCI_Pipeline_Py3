@@ -229,6 +229,15 @@ if r.get("folder"):
 PY
 }
 
+# A cancelled job, or one at its time limit, gets SIGTERM in this script alone, not in the calls
+# it makes (Slurm on Longleaf, checked 2026-12-05), and SIGKILL everywhere 30 s later. A call
+# killed so leaves the stage lock behind and stops every later job in this folder. So each long
+# call runs in the background and is waited on, and SIGTERM is passed to it: the pipeline stops
+# its command and removes the lock before the job ends.
+child=""
+trap '[ -n "$child" ] && kill -TERM "$child" 2>/dev/null && wait "$child"; exit 143' TERM
+run_call() { "$@" & child=$!; wait "$child"; local rc=$?; child=""; return "$rc"; }
+
 # Preprocessing stages, one per call, until the next stage is SBCI.
 next=""
 if [ -s "$OUT/local_adapter_manifest.json" ]; then
@@ -252,7 +261,7 @@ fi
 for i in $(seq 1 10); do
     [ "$next" = sbci ] && break
     echo "=== preprocessing call $i $(date -Is) ==="
-    python3 run_pipeline.py --input "$IN" --output "$OUT" > "$OUT/logs/call_$i.json" 2> "$OUT/logs/call_$i.err"
+    run_call python3 run_pipeline.py --input "$IN" --output "$OUT" > "$OUT/logs/call_$i.json" 2> "$OUT/logs/call_$i.err"
     rc=$?
     summary "$OUT/local_adapter_manifest.json"
     warnings "$OUT/local_adapter_manifest.json"
@@ -280,7 +289,7 @@ SBCI_IN="$OUT/sbci_input"  # its sbci_local.json was written at the start
 ln -sfn "$WORK/$SUBJ" "$SBCI_IN/$SUBJ"
 echo "=== SBCI $(date -Is) ==="
 # The SBCI stage runs on the image's SBCI Python, with that environment's commands first on PATH.
-PATH="$(dirname "$SBCI_CORE_PY"):$PATH" "$SBCI_CORE_PY" \
+run_call env PATH="$(dirname "$SBCI_CORE_PY"):$PATH" "$SBCI_CORE_PY" \
     run_pipeline.py --input "$SBCI_IN" --output "$OUT/sbci_output" > "$OUT/logs/sbci.json" 2> "$OUT/logs/sbci.err"
 rc=$?
 summary "$OUT/sbci_output/local_adapter_manifest.json"

@@ -238,6 +238,16 @@ class RestartJobScriptTests(unittest.TestCase):
             self.assertEqual([("inspect_input", "OUT", "inspect")], [(c["input"], c["output"], c["mode"]) for c in calls])
             self.assertNotIn("=== SBCI <TIME> ===", again["printed"])
 
+    def test_a_cancelled_job_passes_sigterm_to_the_running_call(self) -> None:
+        """Slurm sends a cancelled job's SIGTERM to the job script alone (checked on Longleaf),
+        then SIGKILL to everything 30 s later: the call holding the stage lock must get the
+        SIGTERM, or it is killed holding the lock and every later job here stops."""
+        with tempfile.TemporaryDirectory() as temp:
+            root, out = Path(temp), Path(temp) / "out"
+            job = ordinary.run_job(root, out, {"preprocessing_config": ordinary.PROFILE}, cancel=True)
+            self.assertTrue((out / "driver_got_sigterm").exists(), "the running call never got SIGTERM")
+            self.assertEqual(143, job["exitCode"])
+
 
 if __name__ == "__main__":
     unittest.main()

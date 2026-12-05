@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import signal
 import stat
+import subprocess
 import tempfile
+import textwrap
+import time
 import unittest
 from pathlib import Path
 from typing import Sequence
@@ -12,7 +17,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from workflow.preprocessing_executor import execute_prepare_data, source_snapshot
+from workflow.preprocessing_executor import execute_prepare_data, execution_lock, source_snapshot
 
 
 COMMANDS = {
@@ -152,6 +157,57 @@ class PreprocessingExecutorTests(unittest.TestCase):
             self.assertEqual("failed_validation", result["state"])
             self.assertIsNone(result["marker"])
             self.assertFalse((output / "files" / "preprocessing_work" / "state" / "prepare_data.json").exists())
+
+
+class ExecutionLockTests(unittest.TestCase):
+    """A job cancelled or at its time limit gets SIGTERM first: it must not leave the lock behind."""
+
+    def test_sigterm_kills_the_command_and_removes_the_lock(self) -> None:
+        if os.name != "posix":
+            self.skipTest("SIGTERM to a child process: POSIX only")
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            lock = output / "files" / "preprocessing_work" / ".execution.lock"
+            ready = output / "ready"
+            code = textwrap.dedent(f"""
+                import subprocess, sys
+                from pathlib import Path
+                sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
+                from workflow.preprocessing_executor import execution_lock
+                with execution_lock(Path({temporary!r})):
+                    # As a stage runs its commands; exec keeps the pid written for the test.
+                    subprocess.run(["bash", "-c", "echo $$ > {ready}; exec sleep 300"], check=False)
+            """)
+            child = subprocess.Popen([sys.executable, "-c", code])
+            deadline = time.time() + 30
+            while not (ready.exists() and ready.read_text().strip()) and time.time() < deadline:
+                time.sleep(0.05)
+            command = int(ready.read_text())
+            try:
+                self.assertIn(f"pid={child.pid} ", lock.read_text())
+                child.send_signal(signal.SIGTERM)
+                self.assertEqual(child.wait(timeout=30), 128 + signal.SIGTERM)
+                self.assertFalse(lock.exists(), "SIGTERM left the lock behind")
+                with self.assertRaises(ProcessLookupError, msg="the command outlived its stage"):
+                    os.kill(command, 0)
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(command, signal.SIGKILL)
+                if child.poll() is None:
+                    child.kill()
+
+    def test_a_lock_left_behind_names_its_owner(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            lock = output / "files" / "preprocessing_work" / ".execution.lock"
+            lock.parent.mkdir(parents=True)
+            lock.write_text("pid=4242 host=node7 slurm_job=123 started=2026-12-05T01:00:00\n")
+            with self.assertRaises(RuntimeError) as caught, execution_lock(output):
+                pass
+            self.assertIn("slurm_job=123", str(caught.exception))
+            self.assertIn("delete this file and run again", str(caught.exception))
+            self.assertTrue(lock.exists(), "another run's lock must never be removed")
+            self.assertIs(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
 
 
 if __name__ == "__main__":

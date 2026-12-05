@@ -7,8 +7,11 @@ import hashlib
 import json
 import os
 import shutil
+import signal
+import socket
 import stat
 import subprocess
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -142,23 +145,48 @@ def ensure_work_subject(subject: Path, output_dir: Path) -> tuple[Path, dict[str
     return work_subject, provenance, True
 
 
+def _stop_on_sigterm(signum: int, frame: Any) -> None:
+    raise SystemExit(128 + signum)
+
+
 @contextmanager
 def execution_lock(output_dir: Path) -> Iterator[Path]:
     lock_path = output_dir / "files" / "preprocessing_work" / ".execution.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
+    # A cancelled job and one at its time limit get SIGTERM before SIGKILL (Slurm's scancel and
+    # --time). By default SIGTERM ends Python at once, skipping the finally below, and the lock
+    # left behind stops every later run in this folder. Raised instead, the running command is
+    # killed (subprocess.run does that on any exception) and the lock is removed.
+    main = threading.current_thread() is threading.main_thread()  # only it can set a handler
+    previous = signal.signal(signal.SIGTERM, _stop_on_sigterm) if main else None
     try:
-        descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError as exc:
-        raise RuntimeError(f"Another preprocessing execution owns {lock_path}") from exc
-    try:
-        os.write(descriptor, f"pid={os.getpid()}\n".encode("ascii"))
-        os.close(descriptor)
-        yield lock_path
-    finally:
         try:
-            lock_path.unlink()
-        except FileNotFoundError:
-            pass
+            descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError as exc:
+            try:
+                owner = " ".join(lock_path.read_text(encoding="ascii", errors="replace").split())
+            except OSError:
+                owner = ""
+            raise RuntimeError(
+                f"Another preprocessing execution owns {lock_path} ({owner or 'no owner recorded'}). If that "
+                "run has ended (a job killed outright, or a machine that went down), delete this file and run again."
+            ) from exc
+        try:
+            owner = (
+                f"pid={os.getpid()} host={socket.gethostname()} slurm_job={os.environ.get('SLURM_JOB_ID', '')} "
+                f"started={time.strftime('%Y-%m-%dT%H:%M:%S')}\n"
+            )
+            os.write(descriptor, owner.encode("ascii", errors="replace"))
+            os.close(descriptor)
+            yield lock_path
+        finally:
+            try:
+                lock_path.unlink()
+            except FileNotFoundError:
+                pass
+    finally:
+        if main:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL if previous is None else previous)
 
 
 def _required_raw_path(inventory: dict[str, Any], group: str, key: str) -> Path:

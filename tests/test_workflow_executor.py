@@ -298,8 +298,9 @@ class WorkflowExecutorTests(unittest.TestCase):
                 with self.subTest(settings=settings):
                     found = stale_stages(settings, {}, output, plan)
                     self.assertEqual(stages, [stage for stage, _ in found])
+                    # restart_from must not be later than the earliest stale stage, so each message names it.
                     self.assertTrue(all(message.startswith(stage) and "new output folder" in message
-                                        and f"workflow.restart_from to {stage}" in message for stage, message in found))
+                                        and f"workflow.restart_from to {stages[0]} " in message for stage, message in found))
             # Stages that have not finished have nothing to compare.
             pending = {"stages": [{"id": "dwi_correction", "state": "pending"}, {"id": "fmri_correction", "state": "pending"}]}
             self.assertEqual([], stale_stages({}, {}, output, pending))

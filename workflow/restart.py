@@ -147,6 +147,9 @@ def perform_restart(plan: Mapping[str, Any], output_dir: Path, name: str) -> Pat
 def describe_restart(plan: Mapping[str, Any], folder: Path | None = None) -> str:
     """One line for the plan's warnings and the job log."""
     what = ", ".join(plan["stages"]) + (" and the SBCI results" if plan["sbciResults"] else "")
+    several = len(plan["stages"]) + bool(plan["sbciResults"]) > 1
     if folder is not None:
-        return f"workflow.restart_from {plan['from']}: set aside {what} in {folder}; they run again with the current settings."
-    return f"workflow.restart_from {plan['from']}: the run will set aside {what} in files/restart-<time>/ and run them again."
+        return (f"workflow.restart_from {plan['from']}: set aside {what} in {folder}; "
+                f"{'they run' if several else 'it runs'} again with the current settings.")
+    return (f"workflow.restart_from {plan['from']}: the run will set aside {what} in files/restart-<time>/ "
+            f"and run {'them' if several else 'it'} again.")

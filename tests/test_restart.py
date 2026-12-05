@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -21,7 +22,7 @@ import ordinary_run_snapshot as ordinary  # noqa: E402
 from workflow import local_pipeline  # noqa: E402
 from workflow.planner import STAGE_ORDER  # noqa: E402
 from workflow.preprocessing_executor import work_tree_record, write_json_atomic  # noqa: E402
-from workflow.restart import perform_restart, plan_restart  # noqa: E402
+from workflow.restart import describe_restart, perform_restart, plan_restart  # noqa: E402
 from workflow.workflow_executor import stage_settings  # noqa: E402
 
 LINUX = sys.platform.startswith("linux") and bool(shutil.which("bash"))
@@ -130,6 +131,14 @@ class RestartPlanTests(unittest.TestCase):
             self.assertFalse(work.exists())
             self.assertTrue((folder / "work" / NAME / "dwi" / "dwi.nii.gz").is_file())
             self.assertEqual([], list(state.iterdir()))
+
+
+    def test_the_restart_line_counts_what_it_sets_aside(self) -> None:
+        plan = {"from": "psc", "stages": ["psc"], "sbciResults": []}
+        self.assertTrue(describe_restart(plan).endswith("set aside psc in files/restart-<time>/ and run it again."))
+        self.assertTrue(describe_restart(plan, Path("r")).endswith("; it runs again with the current settings."))
+        plan["sbciResults"] = ["sbci_output"]
+        self.assertTrue(describe_restart(plan).endswith("and run them again."))
 
 
 class RestartDriverTests(unittest.TestCase):
@@ -247,6 +256,12 @@ class RestartJobScriptTests(unittest.TestCase):
             job = ordinary.run_job(root, out, {"preprocessing_config": ordinary.PROFILE}, cancel=True)
             self.assertTrue((out / "driver_got_sigterm").exists(), "the running call never got SIGTERM")
             self.assertEqual(143, job["exitCode"])
+
+    def test_the_job_script_reads_the_summary_to_its_end(self) -> None:
+        """summary prints issue and restart lines after the first; head would close the pipe on
+        the python and put a BrokenPipeError traceback in the job log (seen on Longleaf)."""
+        script = (ordinary.ROOT / "workflow" / "run_subject.sbatch").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"summary [^|\n]*\| *head", script))
 
 
 if __name__ == "__main__":

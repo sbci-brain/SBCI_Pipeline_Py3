@@ -301,6 +301,11 @@ class PrepareStepTests(unittest.TestCase):
                     self.assertIn("workflow.restart_from to dwi_correction", found[0][1])
                     self.assertIsNone(plan_restart("dwi_correction", ["prepare_data"], output, "sub-001")["problem"])
                     self.assertIsNotNone(plan_restart("prepare_data", ["prepare_data"], output, "sub-001")["problem"])
+                    # A later stage stale in the same start names that stage too, not prepare_data.
+                    (state / "fodf_tissue.json").write_text(json.dumps({"settings": {"SH_ORDER": "6"}}), encoding="utf-8")
+                    both = stale_stages({}, {}, output, {"stages": [*plan["stages"], {"id": "fodf_tissue", "state": "complete"}]})
+                    self.assertEqual(["prepare_data", "fodf_tissue"], [stage for stage, _ in both])
+                    self.assertTrue(all("workflow.restart_from to dwi_correction " in message for _, message in both))
 
     def test_the_prepared_image_must_be_stored_ras(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

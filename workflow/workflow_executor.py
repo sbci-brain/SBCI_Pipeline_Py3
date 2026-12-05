@@ -427,10 +427,8 @@ def stale_stages(
     state = output_dir / "files" / "preprocessing_work" / "state"
     finished = [row.get("id") for row in plan.get("stages", []) if row.get("state") == "complete"]
     problems: list[tuple[str, str]] = []
+    restart_at = None
     for stage in finished:
-        ways = (f"The pipeline would keep the old results. Use a new output folder for the new settings, "
-                f"or set workflow.restart_from to {stage} to set aside the results of {stage} and every later "
-                "stage and run them again.")
         marker = state / f"{stage}.json"
         if not marker.is_file():
             continue
@@ -446,13 +444,12 @@ def stale_stages(
             if stored is not None and stored.needs_reorientation:
                 # Its marker predates the work-tree records (20261204b), so restart_from can
                 # set aside only the whole tree: name the first stage that ran here.
-                first = next(item for item in STAGE_ORDER if (state / f"{item}.json").is_file())
+                restart_at = next(item for item in STAGE_ORDER if (state / f"{item}.json").is_file())
                 problems.append((stage,
                     f"prepare_data already ran in this output folder under a release before 20261204, which "
                     f"wrote the gradient table for a DWI stored LAS or RAS, but {dwi.name} is stored "
                     f"{stored.codes}: the directions in flip_x.bvec do not match data.nii.gz, and every later "
-                    "stage used them. The pipeline would keep the old results. Use a new output folder, or set "
-                    f"workflow.restart_from to {first} to set aside every stage's results here and run them all again."
+                    "stage used them."
                 ))
         ran_as_copy = record.get("distortionCorrectedInput")  # None on a validated handoff copy
         if stage in ("dwi_correction", "fmri_correction") and ran_as_copy is not None \
@@ -461,7 +458,7 @@ def stale_stages(
             asked = "copied as already corrected" if not ran_as_copy else "corrected"
             problems.append((stage,
                 f"{stage} already ran in this output folder and {done}, but workflow.distortion_corrected_input "
-                f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}. {ways}"
+                f"and workflow.bold_topup_fieldmaps now say the input is to be {asked}."
             ))
         if "settings" not in record:
             continue
@@ -474,9 +471,16 @@ def stale_stages(
                 + ", ".join(f"{key}={shown(record['settings'].get(key))}" for key in changed)
                 + "; the settings now give "
                 + ", ".join(f"{key}={shown(now.get(key))}" for key in changed)
-                + f". {ways}"
+                + "."
             ))
-    return problems
+    if not problems:
+        return problems
+    # restart_from refuses a stage later than the earliest stale one, so every message names that,
+    # or the first stage that ran here when the prepare_data stop above set restart_at.
+    earliest = restart_at or min((stage for stage, _ in problems), key=STAGE_ORDER.index)
+    ways = (f"The pipeline would keep the old results. Use a new output folder, or set workflow.restart_from "
+            f"to {earliest} to set aside the results of {earliest} and every later stage and run them again.")
+    return [(stage, f"{message} {ways}") for stage, message in problems]
 
 
 def profile_mismatches(workflow: Mapping[str, Any], inventory: Mapping[str, Any], plan: Mapping[str, Any]) -> list[str]:

@@ -211,7 +211,9 @@ PY
 }
 
 # Prints "<status> <stage> <state> <next pending stage>" from a run's manifest, and a fifth
-# word, sc_only, when its plan is that of an SC-only run.
+# word, sc_only, when its plan is that of an SC-only run. Issue and restart lines follow, so a
+# caller takes the first line with awk, which reads them all: head would close the pipe on the
+# python, and its BrokenPipeError traceback would land in the job log.
 summary() {
     python3 - "$1" <<'PY'
 import json, sys
@@ -256,7 +258,7 @@ for b in stops:
     print(f"STOPPED ({b['code']}): {b['message']}", file=sys.stderr)
 sys.exit(1 if stops else 0)
 PY
-    next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')
+    next=$(summary "$OUT/local_adapter_manifest.json" | awk 'NR == 1 {print $4}')
 fi
 for i in $(seq 1 10); do
     [ "$next" = sbci ] && break
@@ -270,11 +272,11 @@ for i in $(seq 1 10); do
         exit 1
     fi
     # A blocked call ran no stage, and the next one would be blocked the same way.
-    if [ "$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $1}')" = documented_blocked_local_preflight ]; then
+    if [ "$(summary "$OUT/local_adapter_manifest.json" | awk 'NR == 1 {print $1}')" = documented_blocked_local_preflight ]; then
         echo "STOPPED: preprocessing call $i was blocked before any stage ran; see the issue above." >&2
         exit 1
     fi
-    next=$(summary "$OUT/local_adapter_manifest.json" | head -1 | awk '{print $4}')
+    next=$(summary "$OUT/local_adapter_manifest.json" | awk 'NR == 1 {print $4}')
 done
 [ "$next" = sbci ] || { echo "STOPPED: preprocessing did not reach the SBCI stage (next: $next)." >&2; exit 1; }
 if [ "$STAGES" = preprocess ]; then
@@ -295,7 +297,7 @@ rc=$?
 summary "$OUT/sbci_output/local_adapter_manifest.json"
 ls -la "$OUT/sbci_output/files/work/$SUBJ/dwi_pipeline/sbci_connectome/" 2>/dev/null | grep -E "\.mat$"
 # An SC-only run whose SBCI stage completed says in plain words that it is whole without FC.
-[ -n "$SC_ONLY" ] && summary "$OUT/sbci_output/local_adapter_manifest.json" | head -1 | grep -q "^completed_official_runtime sbci complete " \
+[ -n "$SC_ONLY" ] && summary "$OUT/sbci_output/local_adapter_manifest.json" | awk 'NR == 1' | grep -q "^completed_official_runtime sbci complete " \
     && echo "SC-only run (workflow.sc_only): the structural connectivity above is the whole result; no FC was asked for and none was produced."
 # Optional: with the `sbci` analysis package installed (or its source folder named in
 # SBCI_ANALYSIS_PACKAGE), also write its .h5 files and QC page. The pipeline's own results are

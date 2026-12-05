@@ -18,7 +18,7 @@ pipeline's, moved to Python 3 and scilpy 2.x; around them is a workflow that pla
 stages, checks each one's outputs, resumes after an interruption and runs everything in the
 `sbci-full` image.
 
-**Status: release 20261205b.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
+**Status: release 20261205c.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
 Adult has run end to end on this layout; the numbers are in each dataset's `validation.md`
 ([Settings](#settings)). Since those runs the gradient table follows the DWI's storage order
 and every rest run is corrected on every route; for one-run input with its DWI stored LAS
@@ -28,7 +28,8 @@ ignored, also when preprocessing had finished; `workflow.restart_from` reruns th
 the later ones in place. An output folder whose prepare step ran under a release before
 20261204 on a DWI stored other than LAS or RAS stops at start-up too, as its gradient table
 does not match the image. A run with unchanged settings resumes as before. A job that is
-cancelled or reaches its time limit no longer leaves its lock behind to stop the next one.
+cancelled or reaches its time limit no longer leaves its lock behind to stop the next one
+(checked on Longleaf).
 
 ## Start here
 

@@ -32,6 +32,10 @@ cancelled or reaches its time limit no longer leaves its lock behind to stop the
 (checked on Longleaf). FSFast's fit now runs with the image's Octave, so MATLAB is needed
 only for the historical profiles, and the public a-ABCD subject is validated.
 
+**This is the `octave-release` branch**, which runs FSFast with the image's Octave (image
+`sdszhauk/sbci-image:20261205`). The branch `main` keeps the release that takes MATLAB from
+the machine for FSFast (image 20261123). The two are kept apart; clone the one you want.
+
 ## Start here
 
 | You are | Read |
@@ -79,7 +83,7 @@ Linux, WSL or a cluster.
 **Local Linux workstation** (Docker running):
 
 ```bash
-git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
+git clone -b octave-release https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
 bash workflow/get_image.sbatch                                   # once: pulls the image
 bash workflow/run_subject.sbatch --inspect IN OUT                # preflight, in seconds
 bash workflow/submit.sh --output=OUT/slurm-%j.out workflow/run_subject.sbatch IN OUT
@@ -90,7 +94,7 @@ tail -f OUT/slurm-local-*.out
 
 ```bash
 module load apptainer                                            # your centre's module name
-git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
+git clone -b octave-release https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
 bash workflow/get_image.sbatch                                   # once, where there is internet: builds sbci-full.sif
 bash workflow/run_subject.sbatch --inspect IN OUT                # preflight, in seconds, on the login node
 bash workflow/submit.sh --output=OUT/slurm-%j.out workflow/run_subject.sbatch IN OUT
@@ -121,7 +125,7 @@ What the commands do:
 | | |
 |---|---|
 | **Apptainer or Docker** | Every stage runs inside the image. A job is `apptainer exec` with the run's folders bound, or `docker run` as your user with the run's folders mounted at their own paths. |
-| **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1, Octave 7.3.0 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261123` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images). |
+| **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1, Octave 7.3.0 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261205` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images/tree/octave-release). |
 | **MATLAB**: only for the historical profiles | FSFast's fit (`selxavg3-sess`) runs with the image's Octave, through FSFast's own switch, unless the profile sets `FSFAST_ENGINE=matlab`, as the two `profile.historical.conf` do to reproduce the lab's databases. Those need a Linux MATLAB (R2018b validated) on `PATH`; the job binds it into the image. Octave's FC differs from MATLAB's by a few 1e-9 (largest 2.9e-9 on the one subject compared). |
 | **A FreeSurfer licence file** | Free from FreeSurfer's site (https://surfer.nmr.mgh.harvard.edu/registration.html); the image has none. Its path goes in `sbci_local.json`. |
 | **16 CPUs, 64 GB of memory, about 30 GB of disk per subject** | What `run_subject.sbatch` asks Slurm for, and what the validation runs used. |
@@ -414,7 +418,7 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `datasets/<name>/validation.md` | the subject, date, image and numbers of that dataset's validation |
 | `workflow/contracts/sbci.local.schema.json` | every setting of `sbci_local.json` |
 | The comment at the top of each job script in `workflow/` | its usage, resources and environment variables |
-| [SBCI_Images](https://github.com/sbci-brain/SBCI_Images) | how the image is built and what is in it |
+| [SBCI_Images](https://github.com/sbci-brain/SBCI_Images/tree/octave-release) | how the image is built and what is in it |
 
 ## Development
 

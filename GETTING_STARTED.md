@@ -4,6 +4,9 @@ This guide takes you from nothing installed to one subject running through the S
 pipeline. It assumes you have never used containers, Slurm or this pipeline. Each step gives
 the command to type, what you should see, and what to do when you see something else.
 
+It is the guide of the `octave-release` branch, in which FSFast runs with the image's Octave
+and no MATLAB is needed; the commands below clone that branch.
+
 ## Choose your route
 
 | | **Route A: your own Linux workstation** | **Route B: a computing centre (cluster)** |
@@ -152,7 +155,7 @@ Then get the pipeline:
 
 ```bash
 cd ~
-git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git
+git clone -b octave-release https://github.com/sbci-brain/SBCI_Pipeline_Py3.git
 cd SBCI_Pipeline_Py3
 ```
 
@@ -171,7 +174,7 @@ With Docker this downloads 11 GB and unpacks it to about 40 GB, then checks that
 are there. The last line should be:
 
 ```
-sbci-full ready in Docker: sdszhauk/sbci-image@sha256:d5b6f2c6…
+sbci-full ready in Docker: sdszhauk/sbci-image@sha256:c352b52b…
 ```
 
 `no space left on device`: free disk space and run it again. On Windows, Docker's disk is
@@ -232,7 +235,7 @@ Then, on the cluster:
 
 ```bash
 cd <your scratch>
-git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git
+git clone -b octave-release https://github.com/sbci-brain/SBCI_Pipeline_Py3.git
 cd SBCI_Pipeline_Py3
 ```
 
@@ -322,7 +325,7 @@ cat $WORK/selftest/out/slurm-*.out
 You should see one `ok` per check and then `self-test passed`:
 
 ```
-running in sdszhauk/sbci-image@sha256:d5b6f2c6… (docker)
+running in sdszhauk/sbci-image@sha256:c352b52b… (docker)
   conconKernel                 ok
   mapping_avg_ico4.npz         ok
   …
@@ -613,4 +616,4 @@ all at once on one machine, so there, run one subject at a time.
 | change a setting, or understand shells and SH order | [`datasets/README.md`](datasets/README.md) |
 | run data from a dataset that is not listed | [`datasets/generic/README.md`](datasets/generic/README.md) |
 | know every option of a job script | the comment at the top of each script in `workflow/` |
-| know what is in the image | [SBCI_Images](https://github.com/sbci-brain/SBCI_Images) |
+| know what is in the image | [SBCI_Images](https://github.com/sbci-brain/SBCI_Images/tree/octave-release) |

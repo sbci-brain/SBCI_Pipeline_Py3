@@ -22,7 +22,7 @@ from corrections.common import (
 from corrections.dwi import build_dwi_correction_actions
 from corrections.fmri import bold_epi_fieldmaps, build_fmri_correction_actions
 from workflow.gradient_orientation import OrientationError, read_orientation
-from workflow.planner import STAGE_ORDER, corrected_bold_outputs, inventory_subject
+from workflow.planner import FSFAST_ENGINE_COMMANDS, STAGE_ORDER, corrected_bold_outputs, inventory_subject
 from workflow.preprocessing_executor import (
     CommandRunner,
     _action_fingerprint,
@@ -56,7 +56,8 @@ REFERENCE_SCRIPTS = {
 STAGE_PROFILE_KEYS = {
     "t1_dwi_registration": ("SHELL_POLICY", "DTI_BVALS", "FODF_BVALS", "FODF_TOLERANCE"),
     "fodf_tissue": ("FODF_MODEL", "SH_ORDER"),
-    "fsfast": ("FMRI_TR", "FMRI_NSKIP", "FMRI_SKIP_SECONDS", "FMRI_STC", "FMRI_MOTION_REGRESSORS", "FMRI_POLYFIT"),
+    "fsfast": ("FMRI_TR", "FMRI_NSKIP", "FMRI_SKIP_SECONDS", "FMRI_STC", "FMRI_MOTION_REGRESSORS", "FMRI_POLYFIT",
+               "FSFAST_ENGINE"),
 }
 STAGE_PARAMETERS = {"fodf_tissue": ("sh_order",)}
 
@@ -81,6 +82,9 @@ SHELL_POLICIES = ("nearest_1000", "all", "explicit")
 TENSOR_SHELL_RANGE = (700, 1500)
 FODF_MODELS = ("auto", "ssst")
 MOTION_REGRESSORS = ("mcextreg", "tsv")
+# What runs FSFast's fit (selxavg3-sess): the image's Octave, or this machine's MATLAB, which the
+# historical profiles keep.
+FSFAST_ENGINES = tuple(FSFAST_ENGINE_COMMANDS)
 
 StageRunner = Callable[[Sequence[str], Path, Path, Mapping[str, str]], int]
 
@@ -153,6 +157,17 @@ def stage_settings(stage: str, workflow: Mapping[str, Any], parameters: Mapping[
     )
     settings.update({f"parameters.{key}": parameters.get(key) for key in STAGE_PARAMETERS.get(stage, ())})
     return settings
+
+
+def fsfast_engine(workflow: Mapping[str, Any]) -> str:
+    """FSFAST_ENGINE of the run's profile: `octave` when the profile does not set it."""
+    value = profile_path(workflow.get("preprocessing_config"))
+    if value is None or not Path(value).is_file():
+        return "octave"
+    engine = config_setting(Path(value), "FSFAST_ENGINE") or "octave"
+    if engine not in FSFAST_ENGINES:
+        raise RuntimeError(f"FSFAST_ENGINE={engine} in {value} is not one of {', '.join(FSFAST_ENGINES)}.")
+    return engine
 
 
 def dwi_shells(bval: Path) -> list[int]:
@@ -419,7 +434,8 @@ def stale_stages(
     would go on uncorrected (the copy route writes the files the correction writes), and a
     changed SH_ORDER would leave the old fODF. Settings of stages that have not finished
     stay free to change, as when a stage blocks and names one. A marker written before
-    settings were recorded is not compared for them.
+    settings were recorded is not compared for them, and a setting added to the list after
+    the marker was written (FSFAST_ENGINE) is not compared either: the marker cannot say.
 
     A prepare_data that ran under a release before 20261204 wrote its gradient table for a DWI
     stored LAS or RAS, and is stopped if the DWI is stored otherwise: since then that table is
@@ -463,7 +479,7 @@ def stale_stages(
         if "settings" not in record:
             continue
         now = stage_settings(stage, workflow, parameters)
-        changed = [key for key in sorted(set(record["settings"]) | set(now)) if record["settings"].get(key) != now.get(key)]
+        changed = [key for key in sorted(record["settings"]) if record["settings"][key] != now.get(key)]
         if changed:
             shown = lambda value: "unset" if value is None else value  # noqa: E731
             problems.append((stage,
@@ -515,6 +531,8 @@ def profile_mismatches(workflow: Mapping[str, Any], inventory: Mapping[str, Any]
                 f"workflow.bold_topup_fieldmaps describe {declared} input. Use the profile for this data or correct "
                 "those settings; never declare uncorrected data as corrected."
             )
+        if "fsfast" in pending:
+            fsfast_engine(workflow)
         if "fsfast" in pending and (inventory.get("raw") or {}).get("bold"):
             resolve_fmri_timing(config, ((inventory.get("rawMetadata") or {}).get("bold") or {}).get("repetitionTime"))
     except RuntimeError as exc:
@@ -712,6 +730,7 @@ def _reference_action(
         fmri_timing = resolve_fmri_timing(
             config, inventory_subject(work_subject)["rawMetadata"]["bold"].get("repetitionTime"),
         )
+        fsfast_engine(workflow)  # an unknown engine stops here, not inside FSFast
         motion = config_setting(config, "FMRI_MOTION_REGRESSORS") or "mcextreg"
         if motion not in MOTION_REGRESSORS:
             raise RuntimeError(f"FMRI_MOTION_REGRESSORS={motion} in {config} is not one of {', '.join(MOTION_REGRESSORS)}.")

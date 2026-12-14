@@ -6,11 +6,12 @@
 #SBATCH --time=48:00:00
 # Run one subject end to end: every preprocessing stage, one run_pipeline.py call per stage,
 # then the SBCI stage, all inside the sbci-full image (FSL, ANTs, MRtrix3, FreeSurfer, Synb0,
-# both Python environments). The one thing taken from this machine is MATLAB (R2018b
-# validated), which FSFast, the fMRI stage, runs: have `matlab` on PATH (on a cluster, e.g.
-# `module load apptainer matlab` before submitting; Slurm passes PATH on to the job). A run
-# for structural connectivity alone ("sc_only": true under "workflow" in sbci_local.json) has
-# no fMRI stage: it needs no resting-state BOLD and no MATLAB, and produces no FC.
+# Octave, both Python environments). FSFast, the fMRI stage, fits with the image's Octave. A
+# profile with FSFAST_ENGINE=matlab (the historical ones) takes MATLAB from this machine instead
+# (R2018b validated): have `matlab` on PATH (on a cluster, e.g. `module load apptainer matlab/2018b`
+# before submitting; Slurm passes PATH on to the job; another release runs with a warning). A run for structural connectivity alone
+# ("sc_only": true under "workflow" in sbci_local.json) has no fMRI stage: it needs no
+# resting-state BOLD, and produces no FC.
 # Needs Apptainer (clusters, Linux, WSL) or Docker, and the image (workflow/get_image.sbatch,
 # once). Apptainer is used where it is on PATH; SBCI_CONTAINER=docker or =apptainer chooses.
 # Start it with submit.sh (sbatch where there is Slurm, a background job elsewhere):
@@ -68,6 +69,13 @@ source "$PIPELINE/workflow/runtime_env.sh"
 # this machine may not have; the pipeline reads the setting itself, inside the image.
 SBCI_NO_MATLAB=""
 grep -Eq '"sc_only"[[:space:]]*:[[:space:]]*true' "$IN/sbci_local.json" && SBCI_NO_MATLAB=1
+# A profile with FSFAST_ENGINE=matlab wants this machine's MATLAB: only then is a missing one
+# worth a warning here (the preflight blocks on it either way). Read the same way, without Python.
+SBCI_WANTS_MATLAB=""
+profile_file=$(sed -n 's/.*"preprocessing_config"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$IN/sbci_local.json" | head -1)
+case $profile_file in ""|/*|"~"*) ;; *) [ -f "$PIPELINE/$profile_file" ] && profile_file=$PIPELINE/$profile_file ;; esac
+[ -z "$SBCI_NO_MATLAB" ] && [ -f "$profile_file" ] \
+    && grep -Eq "^[[:space:]]*(export[[:space:]]+)?FSFAST_ENGINE=[\"']?matlab" "$profile_file" && SBCI_WANTS_MATLAB=1
 # Outside the image this script runs again inside it, seeing the run's folders, the subject
 # data and every file or folder sbci_local.json names (the licence, the profile).
 # ponytail: paths split on spaces.
@@ -181,14 +189,20 @@ printf '{"pipeline": "%s", "pipeline_version": "%s", "container": "%s", "contain
     "$PIPELINE" "$PIPELINE_VERSION" "$SIF" "$CONTAINER_VERSION" "$STAGES" > "$OUT/config/versions.json"
 # Which profile, its DATASET_NAME, and whether a validation record covers it
 # (validated, untested or modified: datasets/README.md). An SC-only run also says that it is
-# one and that it produces no FC; an ordinary run's record has neither entry.
+# one and that it produces no FC; an ordinary run says what fits FSFast (fsfast_engine).
 python3 - "$IN/sbci_local.json" "$OUT/config/versions.json" "$SC_ONLY" <<'PY'
 import json, sys
-from workflow.workflow_executor import profile_record
+from workflow.workflow_executor import fsfast_engine, profile_record
 versions = json.load(open(sys.argv[2]))
-versions.update(profile_record((json.load(open(sys.argv[1])).get("workflow") or {}).get("preprocessing_config")))
+workflow = json.load(open(sys.argv[1])).get("workflow") or {}
+versions.update(profile_record(workflow.get("preprocessing_config")))
 if sys.argv[3]:
     versions.update(sc_only=True, functional_connectivity=False)
+else:
+    try:
+        versions.update(fsfast_engine=fsfast_engine(workflow))
+    except RuntimeError:
+        versions.update(fsfast_engine=None)  # the preflight blocks such a profile
 json.dump(versions, open(sys.argv[2], "w"))
 PY
 

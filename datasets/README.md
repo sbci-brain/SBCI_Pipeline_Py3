@@ -59,6 +59,7 @@ tool paths come from the image, and the paths of a run from that run's `sbci_loc
 | `FMRI_TR` | the repetition time the profile is written for; a subject with another TR is refused. Without it the TR is the subject's BIDS `RepetitionTime`. |
 | `FMRI_SKIP_SECONDS`, `FMRI_POLYFIT`, `FMRI_STC` | leading time discarded, detrending order, slice-timing order (or `none`) |
 | `FMRI_MOTION_REGRESSORS` | `mcextreg` (FSFast's own estimates) or `tsv` (each run's BIDS `*_motion.tsv`) |
+| `FSFAST_ENGINE` | what runs FSFast's fit: `octave` (the default; the image's Octave) or `matlab` (a Linux MATLAB on `PATH`, R2018b validated). Only the two `profile.historical.conf` set `matlab`, as the lab's databases were made; FC from the two differs by a few 1e-9. The run records it in `config/versions.json` as `fsfast_engine`. |
 | `N_RUNS`, `N_SEED`, `STEPS`, `RNG`, `BANDWIDTH`, `ROIS`, `RESOLUTION` | SET tractography repetitions and seeds, the SC smoothing bandwidth, the subcortical regions, the grid |
 
 ## b-value shells
@@ -135,7 +136,7 @@ from such a subject, ask for it under `workflow` in `sbci_local.json`:
 |---|---|---|
 | Stages | all eight | six: `fmri_correction` and `fsfast` are left out, and the SBCI stage computes no FC |
 | Input | T1w, DWI, resting-state BOLD | T1w and DWI; a BOLD in the folder is not used |
-| MATLAB | needed | not needed; none is taken from the machine |
+| Octave or MATLAB (FSFast's fit) | the image's Octave; MATLAB on `PATH` for the historical profiles | neither; no MATLAB is taken from the machine |
 | FreeSurfer licence | needed | needed |
 | Results in `sbci_connectome/` | SC, subcortical SC, FC | SC and subcortical SC; no `fc_avg_ico4.mat`, no `fc_ts.npz` |
 | `OUT/config/versions.json` | as described above | also `"sc_only": true` and `"functional_connectivity": false` |
@@ -154,7 +155,7 @@ from such a subject, ask for it under `workflow` in `sbci_local.json`:
   `workflow.stages` `all`) after an SC-only run, the job keeps the preprocessing stages
   already done, runs the two fMRI stages, and runs the whole SBCI stage again, now with FC;
   `fc` alone cannot be added to the results of an SC-only run. Submitted with the setting
-  after an ordinary run that stopped at `fsfast` (no MATLAB, for example), the job goes on
+  after an ordinary run that stopped at `fsfast` (no MATLAB for a historical profile, for example), the job goes on
   to the SBCI stage. `versions.json` describes the last job.
 - No SC-only run has a validation record yet.
 

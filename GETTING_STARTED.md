@@ -10,7 +10,7 @@ the command to type, what you should see, and what to do when you see something 
 |---|---|---|
 | For | a Linux workstation or server you control; a Windows PC through WSL 2 | a university or institute cluster that you reach with `ssh` and that runs jobs through Slurm (`sbatch`) |
 | Container program | Docker | Apptainer (often called Singularity), already installed by the centre |
-| MATLAB | you install a Linux MATLAB | the centre's MATLAB module |
+| MATLAB | not needed (only for the historical profiles: A3) | not needed (only for the historical profiles: B2) |
 | You need | 16 cores, 64 GB of memory, 80 GB of free disk | an account, and scratch space of 60 GB plus 30 GB per subject |
 | The job | runs in the background on your machine | waits in the queue, then runs on a compute node |
 | Best for | one or a few subjects | many subjects |
@@ -22,8 +22,9 @@ Both routes use the same pipeline, the same image and the same commands. Setting
 - [Part B: set up on a computing centre](#part-b-set-up-on-a-computing-centre) (steps B1 to B5)
 - [Part C: run a subject](#part-c-run-a-subject) (steps C1 to C8, both routes)
 
-**macOS cannot finish a subject.** One stage needs a Linux MATLAB, which a Mac does not
-have. Use a Linux or Windows machine, or a cluster.
+**macOS has not been tried.** On Apple silicon the image runs under emulation, slowly, and
+the historical profiles need a Linux MATLAB, which a Mac does not have. Use a Linux or Windows
+machine, or a cluster.
 
 ### What has been run, and what has not
 
@@ -110,12 +111,14 @@ You should see `Hello from Docker!`. `permission denied` on Linux: log out and i
 `command not found` on Windows: Docker Desktop is not running, or its WSL integration is
 off. Install `git` too if it is missing: `sudo apt update && sudo apt install -y git`.
 
-### A3. Install MATLAB for Linux
+### A3. MATLAB: only for the historical profiles
 
-The resting-state stage (FSFast) runs MATLAB code, and the image holds no MATLAB. It uses
-yours, which must be a **Linux** install (on Windows: installed *inside Ubuntu*; the MATLAB
-you have in Windows cannot be used) and must be on `PATH`. Install it from MathWorks with
-your licence. R2018b is the version the pipeline was validated with.
+**Skip this step** unless you will use a `profile.historical.conf` (C4). The resting-state
+stage (FSFast) runs its fit with Octave, which is in the image. The two historical profiles
+set `FSFAST_ENGINE=matlab` instead, to reproduce how the lab's databases were made, and take
+MATLAB from your machine: a **Linux** install (on Windows: installed *inside Ubuntu*; the
+MATLAB you have in Windows cannot be used) on `PATH`. Install it from MathWorks with your
+licence. R2018b is the version the pipeline was validated with.
 
 ```bash
 which matlab
@@ -129,10 +132,9 @@ echo 'export PATH=/usr/local/MATLAB/R2018b/bin:$PATH' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-- MATLAB is not optional. Without it no subject finishes, the structural connectome
-  included, because the connectivity stage starts only after every earlier stage. The one
-  exception is a run for the structural connectome alone (`"sc_only"` in step C3), which
-  needs no MATLAB.
+- With a historical profile, MATLAB is not optional: without it no subject finishes, the
+  structural connectome included, because the connectivity stage starts only after every
+  earlier stage (except a run for the structural connectome alone, `"sc_only"` in step C3).
 - MATLAB runs inside the container, as your user. With a network licence, set
   `MLM_LICENSE_FILE` (for example `export MLM_LICENSE_FILE=27000@your.licence.server`)
   before the run; the job passes it on. Whether a licence tied to one computer is accepted
@@ -189,28 +191,29 @@ documentation, or ask its help desk:
 | Question | Used in | Example |
 |---|---|---|
 | How do I load Apptainer (or Singularity)? | B2 | `module load apptainer` |
-| How do I load MATLAB, and which versions are there? | B2 | `module load matlab/2018b` |
+| Only for the historical profiles: how do I load MATLAB, and which versions are there? | B2 | `module load matlab/2018b` |
 | Where is my large, fast storage ("scratch" or "work")? | B3 | `/work/<you>` or `/scratch/<you>` |
 | Do I need to name a partition or an account when I submit a job? | C6 | `--partition=general` |
 
 Home folders on clusters are small. The image alone is 11 GB and each subject writes about
 30 GB, so everything in this guide goes in your scratch storage.
 
-### B2. Log in and load the two programs
+### B2. Log in and load Apptainer
 
 ```bash
 ssh <you>@<your.cluster.address>
-module load apptainer matlab        # your centre's names, from B1
-which apptainer matlab
+module load apptainer               # your centre's name, from B1
+which apptainer
 ```
 
-The last command must print two paths. **Load the modules again each time you log in**,
-before any pipeline command: the jobs take both programs from the session that submits
-them.
+The last command must print a path. **Load the module again each time you log in**, before
+any pipeline command: the jobs take the program from the session that submits them.
 
-R2018b is the MATLAB version the pipeline was validated with. MATLAB is not optional:
-without it no subject finishes, the structural connectome included (except a run with
-`"sc_only"`, step C3).
+Only with a historical profile (`profile.historical.conf`, C4): load MATLAB too
+(`module load apptainer matlab/2018b`, your centre's names; `which apptainer matlab` must
+print two paths). Keep the version: without it a cluster may load its newest MATLAB, which
+is untested, and the job log warns. Those profiles fit FSFast with MATLAB, R2018b
+validated; every other profile uses the image's Octave.
 
 ### B3. Get a FreeSurfer licence and the pipeline
 
@@ -284,7 +287,8 @@ A colleague who already has `sbci-full.sif` of the same release can spare you th
 ## Part C: run a subject
 
 From here on the commands are the same on both routes. Where something differs, the two are
-shown side by side. On a cluster, remember `module load apptainer matlab` first.
+shown side by side. On a cluster, remember `module load apptainer` first (with a historical
+profile, `module load apptainer matlab/2018b`).
 
 The guide uses a work folder called `$WORK`. Set it once per session:
 
@@ -357,7 +361,7 @@ bash workflow/run_subject.sbatch --inspect $WORK/practice/in $WORK/practice/out
 ```
 
 ```
-running in … (docker) with MATLAB from /usr/local/MATLAB/R2018b
+running in … (docker)
 status completed_local_surrogate readyToRun True
   dwi_correction         complete
   fmri_correction        complete
@@ -371,8 +375,7 @@ status completed_local_surrogate readyToRun True
 
 One line per stage, in the order they run. The made-up subject already has the files of the
 first seven stages, so they read `complete`, and the last is `pending`. `readyToRun True`
-means nothing blocks a run. If the first line is `WARNING: no matlab on PATH`, go back to
-A3 or B2.
+means nothing blocks a run.
 
 Do not start a real run on the practice subject. Delete both folders when you like:
 `rm -r $WORK/practice $WORK/selftest`.
@@ -453,8 +456,7 @@ Leave the other lines as they are.
 
 If your subject has no resting-state scan, or you want the structural connectome only, add
 the line `"sc_only": true,` directly above the `"stages"` line. The run then skips the
-resting-state stages, needs no `func/` folder and no MATLAB, and produces no functional
-connectome. Without that line a subject with no resting-state scan is stopped by the
+resting-state stages, needs no `func/` folder, and produces no functional connectome. Without that line a subject with no resting-state scan is stopped by the
 preflight (C5), which names the line.
 [`datasets/README.md`](datasets/README.md#structural-connectivity-only) has the details.
 
@@ -514,7 +516,9 @@ read `pending`, with no `MISSING:` after it, and the second line should end with
 
 | You see | Meaning |
 |---|---|
-| `MISSING: matlab` after `fsfast` | MATLAB is not on `PATH` (A3), or its module is not loaded (B2). |
+| `MISSING: matlab` after `fsfast` | A historical profile, and MATLAB is not on `PATH` (A3), or its module is not loaded (B2). |
+| `WARNING: the MATLAB at … is not R2018b` | A historical profile, and the MATLAB on `PATH` is another release (a cluster's `module load matlab` without a version may load the newest). Load R2018b (`module load matlab/2018b`, or your centre's name for it). The run goes on, with a release that is untested. |
+| `MISSING: octave-cli` after `fsfast` | The image is older than 20261205, which brought Octave: fetch the image again (`bash workflow/get_image.sbatch`). |
 | a line starting with `blocker:` or `issue:` | It names what is wrong: a file the subject lacks, a JSON field, a profile that does not fit the two correction settings or the scan's TR. Fix it and run the preflight again. |
 | a line starting with `warning:` | Something to know that does not stop the run: a profile not validated for this data, shells other than the profile expects, a tensor shell outside b = 700–1500. |
 | `…/sbci_local.json is missing` | The file is not in the input folder, or the folder's path is mistyped. |

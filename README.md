@@ -56,7 +56,7 @@ background job otherwise.
 |---|---|---|
 | Machine | Linux, or Windows with WSL 2; 16 cores and 64 GB | a cluster with Slurm; the job asks for 16 CPUs, 64 GB and 48 h |
 | Container program | Docker (or Apptainer) | Apptainer, usually `module load apptainer` |
-| MATLAB | a Linux install on `PATH` | the centre's module, loaded before submitting |
+| MATLAB | not needed: the image's Octave runs FSFast. Only the historical profiles take a Linux MATLAB on `PATH` | not needed; for the historical profiles, the centre's module, loaded before submitting |
 | The image | `docker pull` by digest: 11 GB to download, about 40 GB unpacked | `sbci-full.sif` in the clone: 11 GB to download, then 2–3 hours packing on 4 cores, with room for about three times the file while it builds |
 | `submit.sh` | starts the job in the background on the machine; log at `--output`; other `sbatch` options do not apply | is `sbatch` with the options given (`--partition`, `--time`, …) |
 | Watching a job | `tail -f` on the log | `squeue`, and `tail -f` on the log |
@@ -67,15 +67,15 @@ background job otherwise.
 program. Give Docker at least 16 CPUs and 64 GB where it has limits of its own (Docker
 Desktop, WSL).
 
-macOS cannot finish a subject: MATLAB runs inside the container, so it must be a Linux
-MATLAB, and on Apple silicon the image runs under emulation. The scripts start there and say
-so. Use Linux, WSL or a cluster.
+macOS has not been tried: on Apple silicon the image runs under emulation, slowly, and the
+historical profiles cannot finish there, since the MATLAB they take must be a Linux one. Use
+Linux, WSL or a cluster.
 
 ## Quick start
 
 `IN` holds one subject folder and an `sbci_local.json` ([Input](#input)); `OUT` must exist.
 
-**Local Linux workstation** (Docker running, `matlab` on `PATH`):
+**Local Linux workstation** (Docker running):
 
 ```bash
 git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
@@ -88,7 +88,7 @@ tail -f OUT/slurm-local-*.out
 **Computing centre** (Slurm):
 
 ```bash
-module load apptainer matlab                                     # your centre's module names
+module load apptainer                                            # your centre's module name
 git clone https://github.com/sbci-brain/SBCI_Pipeline_Py3.git && cd SBCI_Pipeline_Py3
 bash workflow/get_image.sbatch                                   # once, where there is internet: builds sbci-full.sif
 bash workflow/run_subject.sbatch --inspect IN OUT                # preflight, in seconds, on the login node
@@ -120,8 +120,8 @@ What the commands do:
 | | |
 |---|---|
 | **Apptainer or Docker** | Every stage runs inside the image. A job is `apptainer exec` with the run's folders bound, or `docker run` as your user with the run's folders mounted at their own paths. |
-| **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261123` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images). |
-| **MATLAB** (R2018b validated, a Linux install) on `PATH` | For the FSFast stage (`selxavg3-sess`); the job binds it into the image. It is not optional: the SBCI stage runs only after every preprocessing stage, so without MATLAB no subject finishes, SC included. FreeSurfer 6's compiled `selxavg3` does not replace it (it needs MATLAB Runtime R2014a; FreeSurfer 6 ships R2012b). The one exception is a run for SC alone (`workflow.sc_only` below), which has no fMRI stage and needs no MATLAB. |
+| **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1, Octave 7.3.0 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261123` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images). |
+| **MATLAB**: only for the historical profiles | FSFast's fit (`selxavg3-sess`) runs with the image's Octave, through FSFast's own switch, unless the profile sets `FSFAST_ENGINE=matlab`, as the two `profile.historical.conf` do to reproduce the lab's databases. Those need a Linux MATLAB (R2018b validated) on `PATH`; the job binds it into the image. Octave's FC differs from MATLAB's by a few 1e-9 (largest 2.9e-9 on the one subject compared). |
 | **A FreeSurfer licence file** | Free from FreeSurfer's site (https://surfer.nmr.mgh.harvard.edu/registration.html); the image has none. Its path goes in `sbci_local.json`. |
 | **16 CPUs, 64 GB of memory, about 30 GB of disk per subject** | What `run_subject.sbatch` asks Slurm for, and what the validation runs used. |
 
@@ -192,7 +192,7 @@ Copy `datasets/sbci_local.example.json`:
 | `workflow.bold_topup_fieldmaps` | `true` to correct raw BOLD with the spin-echo pair in `fmap/` (two `*_epi` images with opposite `PhaseEncodingDirection` and a `TotalReadoutTime` each). It combines with an upstream-corrected DWI. Never set it for BOLD that was already corrected. |
 | `workflow.stages` | `all` (default); `preprocess` stops before the SBCI stage; `tractography` runs tractography and SC; `fc` runs FC. Earlier stages that are missing always run first. |
 | `workflow.restart_from` | Only after a `stale_stage` stop: the stage it names (the stale one or an earlier one) and every later stage are set aside in `OUT/files/restart-<time>/`, SBCI's results with them, and run again with the current settings. Nothing is deleted, and it does nothing while no finished stage is stale. The other way forward is a new `OUT`. |
-| `workflow.sc_only` | `true` for structural connectivity alone, from a T1w and a DWI: the two fMRI stages and FC are left out, so no resting-state BOLD and no MATLAB are needed, and the results hold no FC. Not in the example file; add the line when you want it. Without it a subject with no BOLD is stopped by the preflight. See [`datasets/README.md`](datasets/README.md#structural-connectivity-only). |
+| `workflow.sc_only` | `true` for structural connectivity alone, from a T1w and a DWI: the two fMRI stages and FC are left out, so no resting-state BOLD is needed, and the results hold no FC. Not in the example file; add the line when you want it. Without it a subject with no BOLD is stopped by the preflight. See [`datasets/README.md`](datasets/README.md#structural-connectivity-only). |
 | `parameters.*` | Optional settings of the SBCI stage for one run: `n_runs`, `n_seed`, `steps`, `rng`, `bandwidth`, `sh_order`, `rois`. The profile normally sets these; `n_runs` may not disagree with the profile's `N_RUNS`, and the job stops at its start if it does. |
 
 `workflow/contracts/sbci.local.schema.json` lists every setting.
@@ -293,7 +293,7 @@ those files exist, and a rerun starts at the first stage that is not.
 | `t1_dwi_registration` | Brain extraction, N4 bias correction, denoising, shell selection, the tensor fit, and registration of the T1 to diffusion space. (`preprocessing/preproc_step2_t1_dwi_registration.sh`) | FSL, ANTs, MRtrix3, scilpy | `diffusion/dti/fa.nii.gz`, `md.nii.gz`, `structure/t1_warped.nii.gz`, `diffusion/dwi_fodf.nii.gz` |
 | `freesurfer` | `recon-all` on the registered T1; the Destrieux parcellation carried to diffusion space. (`preproc_step3_t1_freesurfer.sh`) | FreeSurfer 6.0.0, ANTs | `structure/t1_freesurfer/` (white, pial, sphere, inflated surfaces; `wmparc`), `structure/aparc.a2009s+aseg.nii.gz` |
 | `fodf_tissue` | Tissue maps, the fibre response and the fODF: single-shell CSD for one shell, multi-shell multi-tissue CSD for several. (`preproc_step4_fodf_estimation.sh`) | FSL fast, scilpy | `diffusion/fodf/fodf.nii.gz`, `structure/map_wm.nii.gz`, `map_gm.nii.gz`, `map_csf.nii.gz` |
-| `fsfast` | Resting-state cleaning in FSFast: motion correction, slice-timing correction where the profile names an order, 5 mm smoothing, regression of the white-matter and ventricular-CSF signals and the motion regressors, and the residuals on fsaverage and in MNI305 space. (`preproc_step5_fmri.sh`) | FreeSurfer FSFast, MATLAB | `fmri/bold/<run>/fc.surface.lh.nii.gz`, `fc.surface.rh.nii.gz`, `fc.mni.nii.gz` |
+| `fsfast` | Resting-state cleaning in FSFast: motion correction, slice-timing correction where the profile names an order, 5 mm smoothing, regression of the white-matter and ventricular-CSF signals and the motion regressors, and the residuals on fsaverage and in MNI305 space. (`preproc_step5_fmri.sh`) | FreeSurfer FSFast, Octave (MATLAB with `FSFAST_ENGINE=matlab`) | `fmri/bold/<run>/fc.surface.lh.nii.gz`, `fc.surface.rh.nii.gz`, `fc.mni.nii.gz` |
 | `sbci` | Surface-enhanced tractography (SET) repeated `N_RUNS` times, streamline endpoints snapped to the white surface and carried to the grid, SC smoothed on the sphere by the `concon` kernel, subcortical SC, and FC from the surface time series. (`pipeline/sbci_step2_prepare_set.sh` to `sbci_step6_functional.sh`) | scilpy, dipy, `concon` (`data/concon`) | the connectomes below |
 
 The stage's own Python (scilpy 2.3.0, Python 3.12 for the SBCI stage and 3.11 for
@@ -377,9 +377,10 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `needs Apptainer or Docker on PATH` | Install or load one (`module load apptainer` on a cluster). |
 | `Docker has no image …` | Run `bash workflow/get_image.sbatch` once; with Docker it pulls the pinned image. |
 | `readlink: illegal option -- m` | An earlier copy of the scripts on macOS; update the clone (`git pull`). |
-| `this machine is Darwin: FSFast … needs a Linux MATLAB` | Expected on macOS: see [Two ways to run](#two-ways-to-run). |
+| `this machine is Darwin: the profile sets FSFAST_ENGINE=matlab` | A historical profile on macOS: it needs a Linux MATLAB. See [Two ways to run](#two-ways-to-run). |
 | `no sbci-full image at …` | Run `bash workflow/get_image.sbatch` once, or set `SBCI_FULL_IMAGE` to a copy. |
-| `WARNING: no matlab on PATH` | Put MATLAB on `PATH` before submitting (`module load matlab`); the preflight lists `matlab` as missing for `fsfast`. |
+| `WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH` | A historical profile: put MATLAB on `PATH` before submitting (`module load matlab/2018b`); the preflight lists `matlab` as missing for `fsfast`. Any other profile needs no MATLAB. |
+| `WARNING: the MATLAB at … is not R2018b` | A historical profile with another MATLAB release on `PATH` (a cluster's `module load matlab` without a version may load the newest). Load R2018b; the run goes on otherwise, with an untested release. |
 | `cannot find the pipeline folder` | Start the job with `workflow/submit.sh`, not with `sbatch` directly: Slurm runs a copy of the script from its spool folder. |
 | `…/sbci_local.json is missing`, `output folder … does not exist` | `IN` needs the configuration file; `OUT` is never created for you. |
 | `refusing a path under …` | `IN` or `OUT` is under a folder a site listed in `SBCI_READONLY_ROOTS`; use a run folder elsewhere. |

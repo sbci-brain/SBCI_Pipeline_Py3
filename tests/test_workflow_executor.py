@@ -16,14 +16,16 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from workflow.planner import STAGE_COMMANDS, inventory_subject, plan_workflow
+from workflow.planner import FSFAST_ENGINE_COMMANDS, STAGE_COMMANDS, inventory_subject, plan_workflow
 from workflow.workflow_executor import (
     REFERENCE_SCRIPTS,
     STAGE_PROFILE_KEYS,
     build_dwi_correction_actions,
     build_fmri_correction_actions,
     execute_workflow_stage,
+    fsfast_engine,
     profile_mismatches,
+    stage_settings,
     stale_stages,
     unique_directions,
 )
@@ -76,17 +78,23 @@ def run_shipped_stage(script: str, stage: str, cwd: Path, config_text: str, extr
     stubs = cwd.parent / "stubs"
     stubs.mkdir(exist_ok=True)
     log = cwd.parent / "commands.log"
-    for name in STAGE_COMMANDS[stage]:
+    engines = tuple(FSFAST_ENGINE_COMMANDS.values()) if stage == "fsfast" else ()
+    for name in (*STAGE_COMMANDS[stage], *engines):
         if name in drop:
             continue
         exit_line = b"exit 1\n" if name in failing else b""
-        (stubs / name).write_bytes(b'#!/bin/bash\necho "$(basename "$0") $*" >> "$STUB_LOG"\n' + exit_line)
+        # selxavg3-sess also logs the engine settings step 5 hands it (not a call: no trailing space).
+        told = (b'echo "selxavg3-sess-env FS_USE_OCTAVE=${FS_USE_OCTAVE:-} OCTAVE_PATH=${OCTAVE_PATH:-}" >> "$STUB_LOG"\n'
+                if name == "selxavg3-sess" else b"")
+        (stubs / name).write_bytes(b'#!/bin/bash\necho "$(basename "$0") $*" >> "$STUB_LOG"\n' + told + exit_line)
         (stubs / name).chmod(0o755)
     path = [p for p in os.environ["PATH"].split(os.pathsep) if not any(d in p.lower() for d in drop)]
     env = {k: v for k, v in os.environ.items()
            if k not in ("SH_ORDER", "SHELL_POLICY", "FMRI_TR", "FMRI_NSKIP", "FREESURFER_HOME", "TEMPLATEDIR")}
     env.update(PATH=os.pathsep.join([str(stubs), *path]), STUB_LOG=log.as_posix(),
                SBCI_CONFIG=config.as_posix(), **(extra_env or {}))
+    if stage == "fsfast":  # the image's Octave library folder, which step 5 requires
+        env.setdefault("FS_OCTAVE_LIB", stubs.as_posix())
     completed = subprocess.run([BASH, (SHIPPED / script).as_posix()], cwd=cwd, env=env,
                                capture_output=True, text=True)
     calls = log.read_text().splitlines() if log.is_file() else []
@@ -620,6 +628,28 @@ class WorkflowExecutorTests(unittest.TestCase):
             config.write_text(config.read_text(encoding="utf-8").replace("nearest_1000", "all"), encoding="utf-8")
             self.assertEqual([], stale_stages(workflow, {}, output, plan))
 
+    def test_a_setting_added_to_the_list_after_a_stage_ran_is_not_compared(self) -> None:
+        """FSFAST_ENGINE joined fsfast's settings with the Octave release. A folder whose fsfast
+        finished before that has no value for it, so the historical profiles' FSFAST_ENGINE=matlab
+        does not stop it; once a stage has recorded the setting, a change to it does."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "profile.conf"
+            config.write_text("DATASET_NAME=Mine\nFMRI_TR=0.8\nFSFAST_ENGINE=matlab\n", encoding="utf-8")
+            workflow = {"preprocessing_config": str(config)}
+            state = root / "output" / "files" / "preprocessing_work" / "state"
+            state.mkdir(parents=True)
+            plan = {"stages": [{"id": "fsfast", "state": "complete"}]}
+            now = stage_settings("fsfast", workflow, {})
+            self.assertEqual("matlab", now["FSFAST_ENGINE"])
+            before = {key: value for key, value in now.items() if key != "FSFAST_ENGINE"}
+            (state / "fsfast.json").write_text(json.dumps({"settings": before}), encoding="utf-8")
+            self.assertEqual([], stale_stages(workflow, {}, root / "output", plan))
+            (state / "fsfast.json").write_text(json.dumps({"settings": {**before, "FSFAST_ENGINE": None}}), encoding="utf-8")
+            found = stale_stages(workflow, {}, root / "output", plan)
+            self.assertEqual(["fsfast"], [stage for stage, _ in found])
+            self.assertIn("FSFAST_ENGINE=unset; the settings now give FSFAST_ENGINE=matlab", found[0][1])
+
     def test_stage_profile_keys_cover_what_the_shipped_scripts_read(self) -> None:
         """A profile setting a script reads but STAGE_PROFILE_KEYS does not list could change
         after its stage finished and go unnoticed."""
@@ -786,6 +816,10 @@ class WorkflowExecutorTests(unittest.TestCase):
             custom = Path(temp) / "sbci_config"
             custom.write_text("DATASET_NAME=Mine\n", encoding="utf-8")
             self.assertEqual("", problems(custom, corrected, 2.0))
+            # An engine the step-5 script does not know stops the preflight while fsfast is to run.
+            custom.write_text("DATASET_NAME=Mine\nFSFAST_ENGINE=spm\n", encoding="utf-8")
+            self.assertIn("FSFAST_ENGINE=spm", problems(custom, corrected, 2.0))
+            self.assertEqual("", problems(custom, corrected, 2.0, finished))
 
     def test_fsfast_preflight_takes_tr_from_bids_and_requires_corrected_bold(self) -> None:
         def recording_runner(argv, cwd, log, environment):
@@ -824,17 +858,11 @@ class WorkflowExecutorTests(unittest.TestCase):
                     call()
                     self.assertEqual([expected], seen)
 
-    def _fsfast_tree(self, root: Path, *, corrected: bool = True, complete_mcr: bool = False) -> tuple[Path, str]:
+    def _fsfast_tree(self, root: Path, *, corrected: bool = True) -> tuple[Path, str]:
         """A work subject for preproc_step5 plus a fake FreeSurfer install."""
         fs = root / "freesurfer"
         fs.mkdir(parents=True)
         (fs / "SetUpFreeSurfer.sh").write_bytes(f"export FREESURFER_HOME={fs.as_posix()}\n".encode())
-        if complete_mcr:
-            (fs / "bin").mkdir()
-            (fs / "bin" / "fast_selxavg3b.glnxa64").write_bytes(b"#!/bin/bash\n")
-            (fs / "bin" / "fast_selxavg3b.glnxa64").chmod(0o755)
-            (fs / "MCRv80" / "bin" / "glnxa64").mkdir(parents=True)
-            (fs / "MCRv80" / "bin" / "glnxa64" / "libmwlaunchermain.so").write_bytes(b"")
         subject = root / "work" / "sub-001"
         (subject / "dwi_pipeline" / "structure").mkdir(parents=True)
         (subject / "func").mkdir()
@@ -1001,16 +1029,65 @@ class WorkflowExecutorTests(unittest.TestCase):
                 self.assertTrue(recon[0].endswith(f" -all -openmp {threads or cores}"), recon[0])
 
     @unittest.skipUnless(BASH, "bash is required to run the shipped stage scripts")
-    def test_shipped_fsfast_uses_complete_mcr_when_matlab_is_absent(self) -> None:
+    def test_shipped_fsfast_fits_with_octave_unless_the_profile_says_matlab(self) -> None:
+        """Step 5 hands selxavg3-sess FSFast's own Octave switch, and the toolbox path Octave
+        reads, unless the profile sets FSFAST_ENGINE=matlab; then MATLAB, and no switch."""
+        for extra, octave in (("", True), ("FSFAST_ENGINE=octave\n", True), ("FSFAST_ENGINE=matlab\n", False)):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as temp:
+                subject, fs_line = self._fsfast_tree(Path(temp))
+                completed, calls = run_shipped_stage(
+                    "preproc_step5_fmri.sh", "fsfast", subject, config_without() + fs_line + extra,
+                )
+                selxavg = self._fsfast_args(calls, "selxavg3-sess")
+                self.assertEqual(3, len(selxavg), completed.stdout + completed.stderr)
+                self.assertFalse([c for c in selxavg if " -mcr" in c])
+                told = [c for c in calls if c.startswith("selxavg3-sess-env ")]
+                fs = (Path(temp) / "freesurfer").as_posix()
+                if octave:
+                    self.assertIn("Using Octave for selxavg3-sess", completed.stdout)
+                    self.assertEqual(3 * [f"selxavg3-sess-env FS_USE_OCTAVE=1 OCTAVE_PATH={fs}/fsfast/toolbox:{fs}/matlab"], told)
+                else:
+                    self.assertIn("Using MATLAB for selxavg3-sess", completed.stdout)
+                    self.assertEqual(3 * ["selxavg3-sess-env FS_USE_OCTAVE= OCTAVE_PATH="], told)
+                    self.assertNotIn("octave-cli --version", calls)
+
+    @unittest.skipUnless(BASH, "bash is required to run the shipped stage scripts")
+    def test_shipped_fsfast_stops_before_fitting_without_its_engine(self) -> None:
+        for extra, drop, env, message in (
+            ("", ("octave-cli",), {}, "FSFAST_ENGINE=octave needs octave-cli"),
+            ("", (), {"FS_OCTAVE_LIB": "/no/such/folder"}, "FSFAST_ENGINE=octave needs octave-cli"),
+            ("FSFAST_ENGINE=matlab\n", ("matlab",), {}, "FSFAST_ENGINE=matlab needs matlab on PATH"),
+            ("FSFAST_ENGINE=spm\n", (), {}, "FSFAST_ENGINE=spm is not octave or matlab"),
+        ):
+            with self.subTest(extra=extra, drop=drop, env=env), tempfile.TemporaryDirectory() as temp:
+                subject, fs_line = self._fsfast_tree(Path(temp))
+                completed, calls = run_shipped_stage(
+                    "preproc_step5_fmri.sh", "fsfast", subject, config_without() + fs_line + extra, env, drop=drop,
+                )
+                self.assertNotEqual(0, completed.returncode)
+                self.assertIn(message, completed.stderr)
+                self.assertEqual([], self._fsfast_args(calls, "selxavg3-sess"))
+
+    def test_fsfast_engine_comes_from_the_profile(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            subject, fs_line = self._fsfast_tree(Path(temp), complete_mcr=True)
-            completed, calls = run_shipped_stage(
-                "preproc_step5_fmri.sh", "fsfast", subject, config_without() + fs_line,
-                drop=("matlab",),
-            )
-            selxavg = self._fsfast_args(calls, "selxavg3-sess")
-            self.assertEqual(3, len(selxavg), completed.stdout + completed.stderr)
-            self.assertTrue(all(" -mcr " in c for c in selxavg))
+            profile = Path(temp) / "profile.conf"
+            for text, expected in (("", "octave"), ("FSFAST_ENGINE=octave\n", "octave"),
+                                   ("FSFAST_ENGINE=matlab\n", "matlab"), ("export FSFAST_ENGINE='matlab'\n", "matlab")):
+                with self.subTest(text=text):
+                    profile.write_text("DATASET_NAME=x\n" + text, encoding="utf-8")
+                    self.assertEqual(expected, fsfast_engine({"preprocessing_config": str(profile)}))
+            profile.write_text("FSFAST_ENGINE=spm\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "FSFAST_ENGINE=spm .* is not one of octave, matlab"):
+                fsfast_engine({"preprocessing_config": str(profile)})
+            self.assertEqual("octave", fsfast_engine({}))
+
+    def test_only_the_historical_profiles_fit_fsfast_with_matlab(self) -> None:
+        engines = {profile.relative_to(DATASETS).as_posix(): fsfast_engine({"preprocessing_config": str(profile)})
+                   for profile in sorted(DATASETS.glob("*/profile*.conf"))}
+        self.assertEqual({"abcd/profile.historical.conf", "hcp-lifespan/profile.historical.conf"},
+                         {name for name, engine in engines.items() if engine == "matlab"})
+        self.assertTrue({"adni/profile.conf", "a-abcd/profile.conf", "generic/profile.conf"} <= set(engines))
+        self.assertEqual({"octave", "matlab"}, set(engines.values()))
 
     # Shell selection and SH order. The shipped-script tests run the real stage
     # scripts under bash with every declared command stubbed, so they check what

@@ -27,7 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ordinary_run_snapshot as ordinary  # noqa: E402
 from workflow import local_pipeline  # noqa: E402
 from workflow.orchestration import build_orchestration_plan  # noqa: E402
-from workflow.planner import FMRI_STAGES, SC_ONLY_NOTE, STAGE_COMMANDS, inventory_subject, plan_workflow  # noqa: E402
+from workflow.planner import (  # noqa: E402
+    FMRI_STAGES, FSFAST_ENGINE_COMMANDS, SC_ONLY_NOTE, STAGE_COMMANDS, inventory_subject, plan_workflow,
+)
 from workflow.workflow_executor import profile_mismatches, sbci_stage_config, sc_only_run, stage_output_paths  # noqa: E402
 
 BASELINE = Path(__file__).with_name("ordinary_run_baseline.json")
@@ -38,8 +40,9 @@ ALL_STAGES = [*ordinary.PREPROCESSING, "sbci"]
 SC_STAGES = tuple(stage for stage in ordinary.PREPROCESSING if stage not in FMRI_STAGES)
 SC_PLAN = [*SC_STAGES, "sbci"]
 SC_FILES = ["smoothed_sc_avg_0.005_ico4.mat", "sub_sc_avg_0.005_ico4.mat"]
-# What a machine has that lacks every command only the fMRI stages use, MATLAB among them.
-FMRI_ONLY = {name for stage in FMRI_STAGES for name in STAGE_COMMANDS[stage]} - {
+# What a machine has that lacks every command only the fMRI stages use, FSFast's engines
+# (Octave, MATLAB) among them.
+FMRI_ONLY = ({name for stage in FMRI_STAGES for name in STAGE_COMMANDS[stage]} | set(FSFAST_ENGINE_COMMANDS.values())) - {
     name for stage, names in STAGE_COMMANDS.items() if stage not in FMRI_STAGES for name in names}
 WITHOUT_FMRI_COMMANDS = {name: path for name, path in COMMANDS.items() if name not in FMRI_ONLY}
 
@@ -153,7 +156,7 @@ class ScOnlyPlanTests(unittest.TestCase):
                                  synb0_configured=True, sc_only=True)
             ordinary_plan = plan_workflow(inventory_subject(ordinary.raw_subject(Path(temp) / "with_bold")),
                                           command_paths=WITHOUT_FMRI_COMMANDS, synb0_configured=True)
-        self.assertIn("matlab", FMRI_ONLY)
+        self.assertLessEqual({"octave-cli", "matlab"}, FMRI_ONLY)
         self.assertEqual(SC_PLAN, stage_ids(plan))
         self.assertEqual(([], True), (plan["blockers"], plan["readyToRun"]))
         self.assertEqual({"pending"}, {row["state"] for row in plan["stages"]})
@@ -162,7 +165,7 @@ class ScOnlyPlanTests(unittest.TestCase):
         self.assertIn("SC only: no FC", plan["stages"][-1]["label"])
         # The same machine cannot run an ordinary subject: its fMRI stages lack their commands.
         self.assertEqual(["fmri_correction", "fsfast"], [row["stage"] for row in ordinary_plan["blockers"]])
-        self.assertIn("matlab", ordinary_plan["blockers"][1]["message"])
+        self.assertIn("octave-cli", ordinary_plan["blockers"][1]["message"])
         # Every other row of the SC-only plan is the ordinary plan's row for that stage.
         rows = {row["id"]: row for row in ordinary_plan["stages"]}
         self.assertEqual([rows[stage] for stage in SC_STAGES], plan["stages"][:-1])
@@ -500,7 +503,8 @@ class ScOnlyJobScriptTests(unittest.TestCase):
 
     def test_no_matlab_is_looked_for_bound_or_missed(self) -> None:
         """Outside the image: the job of an SC-only run binds no MATLAB and prints no warning
-        about one, whether this machine has a MATLAB or not. An ordinary job does as before."""
+        about one, whether this machine has a MATLAB or not. An ordinary job binds one it finds;
+        only one whose profile sets FSFAST_ENGINE=matlab warns when there is none."""
         with tempfile.TemporaryDirectory() as name:
             temp = Path(name).resolve()
             apptainer, matlab = temp / "bin" / "apptainer", temp / "MATLAB" / "bin" / "matlab"
@@ -532,7 +536,24 @@ class ScOnlyJobScriptTests(unittest.TestCase):
             bound = job({"sc_only": False}, True, SBCI_NO_MATLAB="1")  # the environment cannot switch it on
             self.assertIn(f"PREPEND_PATH={matlab.parent}", bound.stdout.splitlines())
             if not shutil.which("matlab"):
-                self.assertIn("WARNING: no matlab on PATH", job({}, False).stderr)
+                self.assertNotIn("matlab", job({}, False).stderr.lower())
+                self.assertNotIn("matlab", job({"preprocessing_config": "datasets/abcd/profile.conf"}, False).stderr.lower())
+                historical = job({"preprocessing_config": "datasets/abcd/profile.historical.conf"}, False)
+                self.assertIn("WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH", historical.stderr)
+                sc_only = job({"sc_only": True, "preprocessing_config": "datasets/abcd/profile.historical.conf"}, False)
+                self.assertEqual("", sc_only.stderr)
+
+            # A MATLAB that is found: a warning when it is not R2018b, for a profile that uses it.
+            release = f"WARNING: the MATLAB at {matlab.parent.parent} is not R2018b"
+            historical, octave = ({"preprocessing_config": f"datasets/abcd/{name}"} for name in ("profile.historical.conf", "profile.conf"))
+            self.assertIn(release, job(historical, True).stderr)  # no VersionInfo.xml
+            for text, warned in (("R2026a", True), ("R2018b", False)):
+                (matlab.parent.parent / "VersionInfo.xml").write_text(
+                    f"<?xml version=\"1.0\"?>\n<MathWorks_version_info>\n<release>{text}</release>\n</MathWorks_version_info>\n", encoding="utf-8")
+                self.assertEqual(warned, release in job(historical, True).stderr, text)
+                self.assertNotIn(release, job(octave, True).stderr)
+            (matlab.parent.parent / "VersionInfo.xml").write_text("<release>R2026a</release>\n", encoding="utf-8")
+            self.assertEqual("", job({"sc_only": True, **historical}, True).stderr)
 
 
 class ScOnlyDocumentTests(unittest.TestCase):

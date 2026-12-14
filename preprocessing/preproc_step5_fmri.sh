@@ -297,26 +297,41 @@ mkanalysis-sess -analysis fc.mni \
 # Apply nuisance regression; save residuals as cleaned BOLD
 # =============================================================================
 
-# selxavg3-sess shells out to MATLAB unless told to use the compiled
-# fast_selxavg3b.glnxa64, which FreeSurfer 6 ships together with an MCR
-# runtime. Prefer that: no MATLAB install or licence is then required.
-SXA_MCR=""
-if command -v matlab >/dev/null 2>&1; then
-    echo "Using MATLAB for selxavg3-sess: $(command -v matlab)"
-elif [ -x "${FREESURFER_HOME}/bin/fast_selxavg3b.glnxa64" ] \
-     && [ -e "${FREESURFER_HOME}/MCRv80/bin/glnxa64/libmwlaunchermain.so" ]; then
-    # Only usable when the MCR is complete; FreeSurfer 6 ships a partial
-    # MCRv80 on some installs and the binary then fails to load.
-    SXA_MCR="-mcr ${FREESURFER_HOME}/MCRv80"
-    echo "Using compiled selxavg3 with MCR: ${FREESURFER_HOME}/MCRv80"
-else
-    echo "ERROR: selxavg3-sess needs matlab on PATH, or a complete ${FREESURFER_HOME}/MCRv80." >&2
-    exit 1
-fi
+# selxavg3-sess pipes its fit (fast_selxavg3b.m) into an interpreter: FSFAST_ENGINE in the
+# profile names which. octave (the default) is the image's Octave, through FSFast's own switch
+# (FS_USE_OCTAVE); FreeSurfer's files are unchanged. matlab is this machine's MATLAB on PATH,
+# as the historical profiles keep. Octave's FC differs from MATLAB's by a few 1e-9.
+FSFAST_ENGINE=${FSFAST_ENGINE:-octave}
+case "${FSFAST_ENGINE}" in
+    octave)
+        FS_OCTAVE_BIN=${FS_OCTAVE_BIN:-$(command -v octave-cli || true)}
+        FS_OCTAVE_LIB=${FS_OCTAVE_LIB:-/usr/lib/x86_64-linux-gnu/octave}
+        if [ -z "${FS_OCTAVE_BIN}" ] || [ ! -x "${FS_OCTAVE_BIN}" ] || [ ! -d "${FS_OCTAVE_LIB}" ]; then
+            echo "ERROR: FSFAST_ENGINE=octave needs octave-cli (the sbci-full image has it) and its library folder ${FS_OCTAVE_LIB}." >&2
+            exit 1
+        fi
+        # Octave reads OCTAVE_PATH, not MATLABPATH.
+        export FS_USE_OCTAVE=1 FS_OCTAVE_BIN FS_OCTAVE_LIB \
+            OCTAVE_PATH="${FSFAST_HOME:-${FREESURFER_HOME}/fsfast}/toolbox:${FREESURFER_HOME}/matlab${OCTAVE_PATH:+:${OCTAVE_PATH}}"
+        echo "Using Octave for selxavg3-sess: ${FS_OCTAVE_BIN} ($("${FS_OCTAVE_BIN}" --version 2>/dev/null | head -1))"
+        ;;
+    matlab)
+        if ! command -v matlab >/dev/null 2>&1; then
+            echo "ERROR: FSFAST_ENGINE=matlab needs matlab on PATH (a Linux MATLAB; R2018b validated)." >&2
+            exit 1
+        fi
+        unset FS_USE_OCTAVE
+        echo "Using MATLAB for selxavg3-sess: $(command -v matlab)"
+        ;;
+    *)
+        echo "ERROR: FSFAST_ENGINE=${FSFAST_ENGINE} is not octave or matlab." >&2
+        exit 1
+        ;;
+esac
 
-selxavg3-sess -analysis fc.surface.lh -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force ${SXA_MCR}
-selxavg3-sess -analysis fc.surface.rh -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force ${SXA_MCR}
-selxavg3-sess -analysis fc.mni        -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force ${SXA_MCR}
+selxavg3-sess -analysis fc.surface.lh -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force
+selxavg3-sess -analysis fc.surface.rh -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force
+selxavg3-sess -analysis fc.mni        -s ${SUBJECT_ID} -no-con-ok -run-wise -svres -force
 
 # =============================================================================
 # Collect outputs

@@ -34,6 +34,7 @@ from workflow.workflow_executor import (
     REFERENCE_SCRIPTS,
     available_cpus,
     execute_workflow_stage_safely,
+    fsfast_engine,
     profile_mismatches,
     profile_warnings,
     profile_path,
@@ -1116,6 +1117,10 @@ def main(argv: list[str] | None = None) -> int:
     # Declared upstream correction: the correction stages copy instead of running
     # Synb0/topup/eddy, so their runtime and metadata are not required.
     distortion_corrected_input = workflow_config.get("distortion_corrected_input") is True
+    try:
+        engine = fsfast_engine(workflow_config)
+    except RuntimeError:
+        engine = "octave"  # profile_mismatches reports it as a blocker
     # workflow.restart_from (workflow/restart.py): planned before the runtime is probed, so the
     # rest of this call plans the run that follows it. Only an approved preprocess call
     # carries it out; any other shows what it would set aside.
@@ -1195,6 +1200,7 @@ def main(argv: list[str] | None = None) -> int:
                 command_paths=workflow["runtime"]["commands"],
                 synb0_configured=synb0_configured(workflow["runtime"]),
                 sc_only=sc_only,
+                fsfast_engine=engine,
             )
             for message in profile_mismatches(workflow_config, inventory, workflow["plan"]):
                 workflow["plan"]["blockers"].append({"stage": "input", "message": message, "code": "profile_mismatch"})
@@ -1444,6 +1450,7 @@ def main(argv: list[str] | None = None) -> int:
                         command_paths=workflow["runtime"]["commands"],
                         synb0_configured=synb0_configured(workflow["runtime"]),
                         sc_only=sc_only,
+                        fsfast_engine=engine,
                     )
                     next_after_handoff = next(
                         (row for row in workflow["plan"]["stages"] if row.get("state") != "complete"),
@@ -1554,6 +1561,7 @@ def main(argv: list[str] | None = None) -> int:
                     command_paths=workflow["runtime"]["commands"],
                     synb0_configured=synb0_configured(workflow["runtime"]),
                     sc_only=sc_only,
+                    fsfast_engine=engine,
                 )
                 workflow["orchestration"] = build_orchestration_plan(
                     subject,

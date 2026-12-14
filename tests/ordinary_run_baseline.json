@@ -243,6 +243,7 @@
     "container": "pretended-image",
     "container_version": "pretended-image",
     "dataset_name": "ADNI",
+    "fsfast_engine": "octave",
     "profile": "datasets/adni/profile.conf",
     "profile_status": "validated",
     "stages": "all"
@@ -365,6 +366,7 @@
     "container": "pretended-image",
     "container_version": "pretended-image",
     "dataset_name": "ADNI",
+    "fsfast_engine": "octave",
     "profile": "datasets/adni/profile.conf",
     "profile_status": "validated",
     "stages": "preprocess"
@@ -467,6 +469,7 @@
     "container": "pretended-image",
     "container_version": "pretended-image",
     "dataset_name": "ADNI",
+    "fsfast_engine": "octave",
     "profile": "datasets/adni/profile.conf",
     "profile_status": "validated",
     "stages": "all"
@@ -562,6 +565,7 @@
     "container": "pretended-image",
     "container_version": "pretended-image",
     "dataset_name": "ADNI",
+    "fsfast_engine": "octave",
     "profile": "datasets/adni/profile.conf",
     "profile_status": "validated",
     "stages": "all"
@@ -652,6 +656,7 @@
     "container": "pretended-image",
     "container_version": "pretended-image",
     "dataset_name": "ADNI",
+    "fsfast_engine": "octave",
     "profile": "datasets/adni/profile.conf",
     "profile_status": "validated",
     "stages": "all"
@@ -963,7 +968,7 @@
      "stage": "fodf_tissue"
     },
     {
-     "message": "Missing commands: preproc-sess, fcseed-config, fcseed-sess, mkanalysis-sess, selxavg3-sess, matlab",
+     "message": "Missing commands: preproc-sess, fcseed-config, fcseed-sess, mkanalysis-sess, selxavg3-sess, octave-cli",
      "stage": "fsfast"
     },
     {
@@ -1073,7 +1078,7 @@
       "fcseed-sess",
       "mkanalysis-sess",
       "selxavg3-sess",
-      "matlab"
+      "octave-cli"
      ],
      "state": "blocked"
     },

@@ -52,8 +52,8 @@ STAGE_COMMANDS = {
         "fast", "scil_frf_ssst", "scil_fodf_ssst", "scil_frf_msmt", "scil_fodf_msmt",
         "scil_fodf_max_in_ventricles", "scil_fodf_metrics",
     ),
-    "fsfast": ("preproc-sess", "fcseed-config", "fcseed-sess", "mkanalysis-sess", "selxavg3-sess",
-               "matlab"),
+    # And the command of the profile's FSFAST_ENGINE (FSFAST_ENGINE_COMMANDS).
+    "fsfast": ("preproc-sess", "fcseed-config", "fcseed-sess", "mkanalysis-sess", "selxavg3-sess"),
     "psc": (
         "scil_compute_maps_for_particle_filter_tracking.py", "seeding_map_dilation.py",
         "scil_count_non_zero_voxels.py", "scil_compute_pft_dipy.py",
@@ -63,8 +63,12 @@ STAGE_COMMANDS = {
     "sbci": (),
 }
 
+# What runs FSFast's fit, by the profile's FSFAST_ENGINE: the image's Octave (the default) or
+# this machine's MATLAB (the historical profiles).
+FSFAST_ENGINE_COMMANDS = {"octave": "octave-cli", "matlab": "matlab"}
+
 # The stages that exist only for FC. A run with workflow.sc_only (structural connectivity
-# only) plans neither, so it needs no resting-state BOLD and no MATLAB.
+# only) plans neither, so it needs no resting-state BOLD and no Octave or MATLAB.
 FMRI_STAGES = ("fmri_correction", "fsfast")
 # Input issues that concern the BOLD alone; they do not block an SC-only run.
 BOLD_ISSUES = ("missing_bold_json", "invalid_bold_json", "missing_bold_tr")
@@ -432,6 +436,7 @@ def plan_workflow(
     distortion_corrected_input: bool = False,
     synb0_configured: bool = False,
     sc_only: bool = False,
+    fsfast_engine: str = "octave",
 ) -> dict[str, Any]:
     """Plan the stages. `distortion_corrected_input` declares that DWI and BOLD were
     corrected upstream: the two correction stages then copy rather than compute, so
@@ -439,7 +444,9 @@ def plan_workflow(
 
     `sc_only` (workflow.sc_only; the inventory must be taken with it too) plans a run
     without the FMRI_STAGES: a missing BOLD and the BOLD's sidecars block nothing, and the
-    plan says that it is SC-only. It is never inferred: without it a missing BOLD blocks."""
+    plan says that it is SC-only. It is never inferred: without it a missing BOLD blocks.
+
+    `fsfast_engine` (the profile's FSFAST_ENGINE) adds its command to what fsfast needs."""
     correction_stages = ("dwi_correction", "fmri_correction")
     # Sidecars needed only to correct distortion; BOLD TR falls back to the NIfTI
     # header, and the fsfast pre-flight still blocks if no TR can be found.
@@ -471,7 +478,10 @@ def plan_workflow(
             state = "complete"
             missing_commands = []
         else:
-            missing_commands = [command for command in STAGE_COMMANDS[stage] if not command_paths.get(command)]
+            needed = STAGE_COMMANDS[stage]
+            if stage == "fsfast":
+                needed = (*needed, FSFAST_ENGINE_COMMANDS[fsfast_engine])
+            missing_commands = [command for command in needed if not command_paths.get(command)]
             if distortion_corrected_input and stage in correction_stages:
                 missing_commands = []
             if stage == "dwi_correction" and (command_paths.get("docker") or command_paths.get("synb0")):

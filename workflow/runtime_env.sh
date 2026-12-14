@@ -1,6 +1,6 @@
 # Sourced by the job scripts (and by the image's own run script). Every tool the pipeline runs
-# is in the sbci-full image; MATLAB, for FSFast, is the one thing taken from this machine
-# (not for a run with workflow.sc_only, which has no fMRI stage).
+# is in the sbci-full image, Octave for FSFast included. Only a profile with FSFAST_ENGINE=matlab
+# (the historical ones) takes something from this machine: its MATLAB.
 
 # Prints the container runtime the jobs use: SBCI_CONTAINER (apptainer or docker) when set, else
 # Apptainer where it is on PATH (clusters), else Docker.
@@ -20,7 +20,7 @@ container_runtime() {
 
 # in_image JOB PATH... -- ARG...: outside the image, runs workflow/JOB ARG... again inside it and
 # does not return. The image sees each PATH (or, for one not made yet, the folder it goes in), this folder
-# and this machine's MATLAB (`matlab` on PATH), each at its own path. Inside the image it returns.
+# and this machine's MATLAB (`matlab` on PATH, when there is one), each at its own path. Inside the image it returns.
 # With Apptainer the image is SBCI_FULL_IMAGE, else sbci-full.sif in this folder; with Docker it
 # is SBCI_DOCKER_IMAGE, else the pinned image (image_pin.sh). workflow/get_image.sbatch fetches either.
 in_image() {
@@ -40,14 +40,22 @@ in_image() {
     fi
     # The image runs Linux programs, so only a Linux MATLAB can be bound into it. A job script
     # that sets SBCI_NO_MATLAB (run_subject.sbatch, for a run with workflow.sc_only) runs no
-    # FSFast: no MATLAB is looked for, bound or missed.
+    # FSFast: no MATLAB is looked for, bound or missed. Otherwise one on PATH is bound; only a
+    # job that sets SBCI_WANTS_MATLAB (its profile has FSFAST_ENGINE=matlab) misses one.
     if [ -n "${SBCI_NO_MATLAB:-}" ]; then
         :
     elif [ "$(uname -s)" = Linux ]; then
         matlab_root=$(command -v matlab >/dev/null 2>&1 && dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")
-        [ -n "$matlab_root" ] || echo "WARNING: no matlab on PATH; FSFast (the fMRI stage) needs it, so the preflight will report it missing." >&2
-    else
-        echo "WARNING: this machine is $(uname -s): FSFast (the fMRI stage) needs a Linux MATLAB, which cannot come from here, so the preflight will report matlab missing and no subject can finish on this machine." >&2
+        [ -n "$matlab_root" ] || [ -z "${SBCI_WANTS_MATLAB:-}" ] \
+            || echo "WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH, so the preflight will report it missing." >&2
+        # R2018b is the release FSFast was validated with. Another is untested, not known to
+        # fail: a warning. A cluster's unversioned module may load a newer release.
+        if [ -n "$matlab_root" ] && [ -n "${SBCI_WANTS_MATLAB:-}" ] \
+                && ! grep -q '<release>R2018b</release>' "$matlab_root/VersionInfo.xml" 2>/dev/null; then
+            echo "WARNING: the MATLAB at $matlab_root is not R2018b (its VersionInfo.xml), the release FSFast was validated with; another release is untested. Load R2018b (e.g. module load matlab/2018b) to reproduce the historical profiles." >&2
+        fi
+    elif [ -n "${SBCI_WANTS_MATLAB:-}" ]; then
+        echo "WARNING: this machine is $(uname -s): the profile sets FSFAST_ENGINE=matlab, which needs a Linux MATLAB that cannot come from here, so the preflight will report matlab missing." >&2
     fi
     # ponytail: system folders are never bound (they would hide the image's own).
     binds=$(for p in "$PIPELINE" ${matlab_root:+"$matlab_root"} ${SBCI_IMAGE_ENV:+"$SBCI_IMAGE_ENV"} ${paths[@]+"${paths[@]}"}; do

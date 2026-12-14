@@ -18,6 +18,12 @@ Since 2026-12-04 the made-up images carry an sform (stored LAS) and the correcte
 header, because the prepare step reads the DWI's storage order (workflow/gradient_orientation.py).
 The baseline was then written again as above, in a checkout of 07dbac7; the runs of f110372 and
 of the fix gave the same record byte for byte. Only the input fingerprints changed.
+
+Since the Octave release (2026-12-05) the baseline also holds, in versions.json of each job,
+`"fsfast_engine": "octave"`, and a machine without the fMRI tools is told it lacks octave-cli
+where it was matlab. The made-up machine has both engines, so the record of 07dbac7 is unchanged
+by that; the baseline is this code's record without the re-planning step, and differs from the
+one before in those lines only.
 """
 
 from __future__ import annotations
@@ -58,7 +64,9 @@ from workflow.workflow_executor import (  # noqa: E402
 
 SUBJECT = "sub-001"
 PROFILE = "datasets/adni/profile.conf"
-COMMANDS = {name: f"/mock/bin/{name}" for names in STAGE_COMMANDS.values() for name in names}
+# Both of FSFast's engines too: the code before 2026-12-05 listed matlab under fsfast, the code
+# after takes octave-cli or matlab by the profile, so the machine is the same for both.
+COMMANDS = {name: f"/mock/bin/{name}" for names in (*STAGE_COMMANDS.values(), ("octave-cli", "matlab")) for name in names}
 COMMANDS.update({name: f"/mock/bin/{name}" for name in ("bash", "synb0", "fslchfiletype", "docker")})
 PREPROCESSING = ("dwi_correction", "fmri_correction", "prepare_data", "t1_dwi_registration",
                  "freesurfer", "fodf_tissue", "fsfast")

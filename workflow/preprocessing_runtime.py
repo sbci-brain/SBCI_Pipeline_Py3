@@ -73,8 +73,16 @@ COMPONENTS: dict[str, dict[str, Any]] = {
         "prefix": "$SBCI_ENV",
         "installable": False,
     },
+    "octave_fsfast": {
+        "label": "Octave for FSFast selxavg3 (FSFAST_ENGINE=octave, the default; in the sbci-full image)",
+        "commands": ("octave-cli",),
+        "packages": (),
+        "channels": (),
+        "prefix": "",
+        "installable": False,
+    },
     "matlab_fsfast": {
-        "label": "MATLAB for FSFast selxavg3 (or a complete FreeSurfer MCR)",
+        "label": "MATLAB for FSFast selxavg3 (FSFAST_ENGINE=matlab: the historical profiles)",
         "commands": ("matlab",),
         "packages": (),
         "channels": (),

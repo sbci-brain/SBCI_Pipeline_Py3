@@ -20,15 +20,23 @@ seeds a registration from the clock, and FSL eddy with 16 threads is not repeata
 difference grows downstream because FreeSurfer runs on the T1 after its registration to the
 diffusion image.
 
-Two runs of the previous code and image, same subject:
+Runs of the same subject:
 
-| What varies | Cortical SC r | FC r | White-surface vertices |
-|---|---|---|---|
-| Synb0-DISCO and eddy | 0.986 | 0.991 | 2.6% apart |
-| eddy only (Synb0 output held fixed) | 0.995 | 0.995 | 0.4% apart |
+| Runs compared | What varies | Cortical SC r | FC r | White-surface vertices |
+|---|---|---|---|---|
+| two runs of the previous code and image | Synb0-DISCO and eddy | 0.986 | 0.991 | 2.6% apart |
+| two runs of the previous code and image | eddy only (Synb0 output held fixed) | 0.995 | 0.995 | 0.4% apart |
+| two runs with image `sbci-full:20261205` (December 2026) | eddy only | 0.995 | 0.991 | 1.2 to 1.3% apart |
+| each of those two against the run this record describes | eddy only | 0.994 to 0.995 | 0.990 to 0.994 | 0.3 to 1.0% apart |
+
+With the Synb0 output held fixed, eddy alone moves cortical SC to r 0.994, FC to r 0.990 and
+the white-surface vertex counts up to 1.3% apart. The first pair measured (FC r 0.995, 0.4%)
+was at the small end of that range. The December runs fit FSFast with Octave instead of
+MATLAB, which changes FC by at most 2e-9 on the datasets corrected upstream, so they show
+eddy's variation, not the engine's.
 
 The release's difference from the previous code and image is the same size as this variation.
-The two subcortical SC matrices vary more between runs (r 0.96 to 0.99 for the 19 x 19
+The two subcortical SC matrices vary more between runs (r 0.96 to 0.997 for the 19 x 19
 subcortical matrix, 0.68 to 0.80 for subcortical-to-surface) and were not used as criteria.
 
 `python3 tests/check_validation_record.py <run folder> <this file>` checks the record against

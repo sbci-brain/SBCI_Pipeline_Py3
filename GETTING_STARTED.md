@@ -431,7 +431,7 @@ data; its page says exactly which files and JSON fields it needs.
 | ABCD | [`datasets/abcd/`](datasets/abcd/README.md) | `datasets/abcd/profile.conf` | validated |
 | HCP Aging or Development | [`datasets/hcp-lifespan/`](datasets/hcp-lifespan/README.md) | `datasets/hcp-lifespan/profile.conf` | validated |
 | HCP Young Adult | [`datasets/hcp-ya/`](datasets/hcp-ya/README.md) | `datasets/hcp-ya/profile.conf` | validated |
-| a-ABCD, the public subject from C2 | [`datasets/a-abcd/`](datasets/a-abcd/README.md) | `datasets/a-abcd/profile.conf` | untested |
+| a-ABCD, the public subject from C2 | [`datasets/a-abcd/`](datasets/a-abcd/README.md) | `datasets/a-abcd/profile.conf` | validated |
 | Anything else | [`datasets/generic/`](datasets/generic/README.md) | `datasets/generic/profile.conf` | untested |
 
 "Validated" means a subject of that dataset has run end to end and its numbers are on

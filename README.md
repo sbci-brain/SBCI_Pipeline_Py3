@@ -18,9 +18,21 @@ pipeline's, moved to Python 3 and scilpy 2.x; around them is a workflow that pla
 stages, checks each one's outputs, resumes after an interruption and runs everything in the
 `sbci-full` image.
 
+> **This is the `octave-release` branch. MATLAB is not needed.** FSFast's fit runs with
+> Octave 7.3.0, which is in the image (`sdszhauk/sbci-image:20261205`): you install Docker
+> or Apptainer and get a FreeSurfer licence file, and nothing else.
+>
+> The branch `main` is the other line, in which FSFast takes MATLAB from the machine (image
+> 20261123). The two are kept apart; clone the one you want. On this branch MATLAB appears in
+> one place only, the lab's two historical profiles: [Historical profiles (MATLAB)](#historical-profiles-matlab).
+
 **Status: release MATLAB-INDEPENDENT.** One subject each of ADNI, ABCD, HCP Aging and HCP Young
 Adult has run end to end on this layout; the numbers are in each dataset's `validation.md`
-([Settings](#settings)). Since those runs the gradient table follows the DWI's storage order
+([Settings](#settings)). The same four subjects ran again on this branch's code and image. With
+Octave, the FC of ABCD, HCP Aging and HCP Young Adult differed by at most 1.7e-9 and every
+other result was identical; ADNI differed by no more than two of its own runs differ from each
+other. The historical profiles, with MATLAB, gave identical results. The public a-ABCD subject
+is validated on this release. Since the first runs the gradient table follows the DWI's storage order
 and every rest run is corrected on every route; for one-run input with its DWI stored LAS
 or RAS, neither changes a command. A setting changed in an output folder after the stage
 that used it has finished now stops the run at start-up (`stale_stage`) instead of being
@@ -29,12 +41,7 @@ the later ones in place. An output folder whose prepare step ran under a release
 20261204 on a DWI stored other than LAS or RAS stops at start-up too, as its gradient table
 does not match the image. A run with unchanged settings resumes as before. A job that is
 cancelled or reaches its time limit no longer leaves its lock behind to stop the next one
-(checked on Longleaf). FSFast's fit now runs with the image's Octave, so MATLAB is needed
-only for the historical profiles, and the public a-ABCD subject is validated.
-
-**This is the `octave-release` branch**, which runs FSFast with the image's Octave (image
-`sdszhauk/sbci-image:20261205`). The branch `main` keeps the release that takes MATLAB from
-the machine for FSFast (image 20261123). The two are kept apart; clone the one you want.
+(checked on Longleaf).
 
 ## Start here
 
@@ -48,7 +55,7 @@ the machine for FSFast (image 20261123). The two are kept apart; clone the one y
 [What it needs](#what-it-needs) · [Input](#input) · [Settings](#settings) ·
 [What it does](#what-it-does) · [Output](#output) · [Reproducibility](#reproducibility) ·
 [The image](#the-image) · [When something stops](#when-something-stops) ·
-[Layout](#layout) · [Documentation](#documentation) · [Development](#development) ·
+[Historical profiles (MATLAB)](#historical-profiles-matlab) · [Layout](#layout) · [Documentation](#documentation) · [Development](#development) ·
 [References](#references)
 
 ## Two ways to run
@@ -61,20 +68,19 @@ background job otherwise.
 |---|---|---|
 | Machine | Linux, or Windows with WSL 2; 16 cores and 64 GB | a cluster with Slurm; the job asks for 16 CPUs, 64 GB and 48 h |
 | Container program | Docker (or Apptainer) | Apptainer, usually `module load apptainer` |
-| MATLAB | not needed: the image's Octave runs FSFast. Only the historical profiles take a Linux MATLAB on `PATH` | not needed; for the historical profiles, the centre's module, loaded before submitting |
+| MATLAB | **not needed**: the image's Octave runs FSFast | **not needed** |
 | The image | `docker pull` by digest: 11 GB to download, about 40 GB unpacked | `sbci-full.sif` in the clone: 11 GB to download, then 2–3 hours packing on 4 cores, with room for about three times the file while it builds |
 | `submit.sh` | starts the job in the background on the machine; log at `--output`; other `sbatch` options do not apply | is `sbatch` with the options given (`--partition`, `--time`, …) |
 | Watching a job | `tail -f` on the log | `squeue`, and `tail -f` on the log |
 | Another image | `SBCI_DOCKER_IMAGE=name@digest` | `SBCI_FULL_IMAGE=/path/to/a.sif` |
-| Run so far | the image, the self-test and a preflight (on WSL 2); a whole subject not yet | whole subjects of four datasets: the validation records |
+| Run so far | the image, the self-test and a preflight (on WSL 2); a whole subject not yet | whole subjects of five datasets, the public a-ABCD among them: the validation records |
 
 `SBCI_CONTAINER=docker` or `SBCI_CONTAINER=apptainer` overrides the choice of container
 program. Give Docker at least 16 CPUs and 64 GB where it has limits of its own (Docker
 Desktop, WSL).
 
-macOS has not been tried: on Apple silicon the image runs under emulation, slowly, and the
-historical profiles cannot finish there, since the MATLAB they take must be a Linux one. Use
-Linux, WSL or a cluster.
+macOS has not been tried: on Apple silicon the image runs under emulation, slowly. Use Linux,
+WSL or a cluster.
 
 ## Quick start
 
@@ -115,7 +121,7 @@ What the commands do:
   repeats them.
 - **The run** takes 6–18 h on 16 CPUs and writes about 30 GB. It ends with
   `finished=… rc=0`. A rerun on the same `OUT` resumes after the last completed stage.
-- **A self-test** needs no subject, no licence and no MATLAB: put a copy of
+- **A self-test** needs no subject and no licence: put a copy of
   `workflow/sbci_self_test.example.json` in an empty `IN` as `sbci_local.json` and run
   `bash workflow/run_subject.sbatch IN OUT`. In under a minute it checks the image's tools
   and the clone's own data, and ends with `self-test passed`.
@@ -126,7 +132,7 @@ What the commands do:
 |---|---|
 | **Apptainer or Docker** | Every stage runs inside the image. A job is `apptainer exec` with the run's folders bound, or `docker run` as your user with the run's folders mounted at their own paths. |
 | **The image `sbci-full`** | Holds every tool: FSL 6.0.7.18, ANTs 2.6.0, MRtrix3 3.0.8, FreeSurfer 6.0.0, Synb0-DISCO v3.1, Octave 7.3.0 and two Python environments. `workflow/get_image.sbatch` fetches `sdszhauk/sbci-image:20261205` from Docker Hub, pinned by digest (`workflow/image_pin.sh`). It needs internet. The recipe is in [SBCI_Images](https://github.com/sbci-brain/SBCI_Images/tree/octave-release). |
-| **MATLAB**: only for the historical profiles | FSFast's fit (`selxavg3-sess`) runs with the image's Octave, through FSFast's own switch, unless the profile sets `FSFAST_ENGINE=matlab`, as the two `profile.historical.conf` do to reproduce the lab's databases. Those need a Linux MATLAB (R2018b validated) on `PATH`; the job binds it into the image. Octave's FC differs from MATLAB's by a few 1e-9 (largest 2.9e-9 on the one subject compared). |
+| **No MATLAB** | FSFast's fit (`selxavg3-sess`) runs with the image's Octave 7.3.0, through FSFast's own switch (`FS_USE_OCTAVE`). Its FC differs from MATLAB's by a few 1e-9: at most 1.7e-9 on ABCD, HCP Aging and HCP Young Adult, and 2.9e-9 on the first subject compared. The two historical profiles are the only exception: [Historical profiles (MATLAB)](#historical-profiles-matlab). |
 | **A FreeSurfer licence file** | Free from FreeSurfer's site (https://surfer.nmr.mgh.harvard.edu/registration.html); the image has none. Its path goes in `sbci_local.json`. |
 | **16 CPUs, 64 GB of memory, about 30 GB of disk per subject** | What `run_subject.sbatch` asks Slurm for, and what the validation runs used. |
 
@@ -223,7 +229,8 @@ validation. `sbci_local.json` names the profile to use.
 
 `profile.conf` is the recommended profile for new processing. A `profile.historical.conf`
 reproduces how an existing lab database was built, for results to be pooled with it; the two
-give structural results that are not interchangeable.
+give structural results that are not interchangeable. The historical profiles need MATLAB:
+[Historical profiles (MATLAB)](#historical-profiles-matlab).
 
 **The pipeline does not detect the dataset.** A run uses the profile `sbci_local.json`
 names, and records in `OUT/config/versions.json` the profile, its `DATASET_NAME` label and a
@@ -298,7 +305,7 @@ those files exist, and a rerun starts at the first stage that is not.
 | `t1_dwi_registration` | Brain extraction, N4 bias correction, denoising, shell selection, the tensor fit, and registration of the T1 to diffusion space. (`preprocessing/preproc_step2_t1_dwi_registration.sh`) | FSL, ANTs, MRtrix3, scilpy | `diffusion/dti/fa.nii.gz`, `md.nii.gz`, `structure/t1_warped.nii.gz`, `diffusion/dwi_fodf.nii.gz` |
 | `freesurfer` | `recon-all` on the registered T1; the Destrieux parcellation carried to diffusion space. (`preproc_step3_t1_freesurfer.sh`) | FreeSurfer 6.0.0, ANTs | `structure/t1_freesurfer/` (white, pial, sphere, inflated surfaces; `wmparc`), `structure/aparc.a2009s+aseg.nii.gz` |
 | `fodf_tissue` | Tissue maps, the fibre response and the fODF: single-shell CSD for one shell, multi-shell multi-tissue CSD for several. (`preproc_step4_fodf_estimation.sh`) | FSL fast, scilpy | `diffusion/fodf/fodf.nii.gz`, `structure/map_wm.nii.gz`, `map_gm.nii.gz`, `map_csf.nii.gz` |
-| `fsfast` | Resting-state cleaning in FSFast: motion correction, slice-timing correction where the profile names an order, 5 mm smoothing, regression of the white-matter and ventricular-CSF signals and the motion regressors, and the residuals on fsaverage and in MNI305 space. (`preproc_step5_fmri.sh`) | FreeSurfer FSFast, Octave (MATLAB with `FSFAST_ENGINE=matlab`) | `fmri/bold/<run>/fc.surface.lh.nii.gz`, `fc.surface.rh.nii.gz`, `fc.mni.nii.gz` |
+| `fsfast` | Resting-state cleaning in FSFast: motion correction, slice-timing correction where the profile names an order, 5 mm smoothing, regression of the white-matter and ventricular-CSF signals and the motion regressors, and the residuals on fsaverage and in MNI305 space. (`preproc_step5_fmri.sh`) | FreeSurfer FSFast, Octave 7.3.0 (the historical profiles: MATLAB) | `fmri/bold/<run>/fc.surface.lh.nii.gz`, `fc.surface.rh.nii.gz`, `fc.mni.nii.gz` |
 | `sbci` | Surface-enhanced tractography (SET) repeated `N_RUNS` times, streamline endpoints snapped to the white surface and carried to the grid, SC smoothed on the sphere by the `concon` kernel, subcortical SC, and FC from the surface time series. (`pipeline/sbci_step2_prepare_set.sh` to `sbci_step6_functional.sh`) | scilpy, dipy, `concon` (`data/concon`) | the connectomes below |
 
 The stage's own Python (scilpy 2.3.0, Python 3.12 for the SBCI stage and 3.11 for
@@ -382,10 +389,9 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `needs Apptainer or Docker on PATH` | Install or load one (`module load apptainer` on a cluster). |
 | `Docker has no image …` | Run `bash workflow/get_image.sbatch` once; with Docker it pulls the pinned image. |
 | `readlink: illegal option -- m` | An earlier copy of the scripts on macOS; update the clone (`git pull`). |
-| `this machine is Darwin: the profile sets FSFAST_ENGINE=matlab` | A historical profile on macOS: it needs a Linux MATLAB. See [Two ways to run](#two-ways-to-run). |
 | `no sbci-full image at …` | Run `bash workflow/get_image.sbatch` once, or set `SBCI_FULL_IMAGE` to a copy. |
-| `WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH` | A historical profile: put MATLAB on `PATH` before submitting (`module load matlab/2018b`); the preflight lists `matlab` as missing for `fsfast`. Any other profile needs no MATLAB. |
-| `WARNING: the MATLAB at … is not R2018b` | A historical profile with another MATLAB release on `PATH` (a cluster's `module load matlab` without a version may load the newest). Load R2018b; the run goes on otherwise, with an untested release. |
+| any message about MATLAB, or `MISSING: matlab` | `sbci_local.json` names a `profile.historical.conf`. Name the dataset's `profile.conf` instead, which needs no MATLAB, unless you need the historical one: [Historical profiles (MATLAB)](#historical-profiles-matlab). |
+| `MISSING: octave-cli` | The image is older than 20261205, which brought Octave: fetch the image again (`bash workflow/get_image.sbatch`). |
 | `cannot find the pipeline folder` | Start the job with `workflow/submit.sh`, not with `sbatch` directly: Slurm runs a copy of the script from its spool folder. |
 | `…/sbci_local.json is missing`, `output folder … does not exist` | `IN` needs the configuration file; `OUT` is never created for you. |
 | `refusing a path under …` | `IN` or `OUT` is under a folder a site listed in `SBCI_READONLY_ROOTS`; use a run folder elsewhere. |
@@ -394,6 +400,30 @@ name it in `SBCI_PIPELINE`, so there is one set of scripts, and a code change ne
 | `Another preprocessing execution owns …/.execution.lock (pid=… host=… slurm_job=…)` | Only one run at a time writes to an `OUT`. A job that is cancelled or reaches its time limit removes its lock as it stops; one killed outright, or on a machine that went down, cannot. If the job the message names is no longer running (`squeue -j <job>` shows nothing), delete that file and submit again; if it is running, wait for it or cancel it. |
 | `… cannot be kept as it was`, `… finished without a record …` (`restart_from`) | `workflow.restart_from` cannot set this stage aside alone: a later stage changed files an earlier one left, or the stages ran under a release before 20261204b. Restart from the stage the message names, or use a new `OUT`. |
 | `the image … does not set …` | The `.sif` is not the one `get_image.sbatch` fetches. |
+
+## Historical profiles (MATLAB)
+
+**Only for adding subjects to the lab's existing ABCD or HCP Aging / Development databases.**
+Everything else on this branch runs without MATLAB.
+
+`datasets/abcd/profile.historical.conf` and `datasets/hcp-lifespan/profile.historical.conf`
+reproduce how those databases were built: their diffusion settings, and FSFast's fit with
+MATLAB (`FSFAST_ENGINE=matlab`) instead of the image's Octave. With them, MATLAB is required:
+
+- a **Linux** MATLAB, **R2018b** (the release validated), on `PATH` when the job is submitted;
+  the job binds it into the image. On a cluster: `module load apptainer matlab/2018b`, with the
+  version, as an unversioned module may load a newer, untested release. macOS cannot run them.
+- With a network licence, `MLM_LICENSE_FILE` set before the run; the job passes it on.
+
+On this branch's image they gave the same results as on the previous image, value for value.
+[GETTING_STARTED.md](GETTING_STARTED.md#appendix-the-historical-profiles-need-matlab) has the
+steps.
+
+| Message | What to do |
+|---|---|
+| `MISSING: matlab` after `fsfast` (preflight), `WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH` (job) | Put MATLAB on `PATH` before submitting (`module load matlab/2018b`). |
+| `WARNING: the MATLAB at … is not R2018b` | Another release is on `PATH`. Load R2018b; the run goes on otherwise, with an untested release. |
+| `WARNING: this machine is Darwin: the profile sets FSFAST_ENGINE=matlab …` | macOS: these profiles need a Linux MATLAB. Use Linux, WSL or a cluster. |
 
 ## Layout
 
@@ -439,9 +469,10 @@ permissions skip where those are absent.
 - **The original pipeline** — <https://github.com/sbci-brain/SBCI_Pipeline>
 
 The tools the image holds are their authors': FSL, FreeSurfer, ANTs, MRtrix3, Synb0-DISCO,
-scilpy and dipy. Cite them as their own documentation asks.
+Octave, scilpy and dipy. Cite them as their own documentation asks.
 
 ## License
 
 The code: MIT, see [LICENSE](LICENSE). The tools in the image come under their own licences;
-FSL is free for non-commercial use only, and FreeSurfer needs your own licence file.
+FSL is free for non-commercial use only, FreeSurfer needs your own licence file, and Octave
+is under the GPL.

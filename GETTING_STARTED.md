@@ -4,8 +4,16 @@ This guide takes you from nothing installed to one subject running through the S
 pipeline. It assumes you have never used containers, Slurm or this pipeline. Each step gives
 the command to type, what you should see, and what to do when you see something else.
 
-It is the guide of the `octave-release` branch, in which FSFast runs with the image's Octave
-and no MATLAB is needed; the commands below clone that branch.
+> **This is the guide of the `octave-release` branch. You do not need MATLAB.** Every tool
+> the pipeline runs is in one container image, including Octave 7.3.0, which fits the
+> resting-state model (FSFast). You install a container program (Docker, or your centre's
+> Apptainer), a FreeSurfer licence file, and nothing else. The commands below clone this
+> branch.
+>
+> The branch `main` is the other line, in which FSFast takes MATLAB from your machine. On
+> this branch MATLAB appears in one place only: the lab's two *historical* profiles, which
+> reproduce how its existing databases were made. Nobody else needs them, and they are kept
+> to the [appendix](#appendix-the-historical-profiles-need-matlab).
 
 ## Choose your route
 
@@ -13,7 +21,7 @@ and no MATLAB is needed; the commands below clone that branch.
 |---|---|---|
 | For | a Linux workstation or server you control; a Windows PC through WSL 2 | a university or institute cluster that you reach with `ssh` and that runs jobs through Slurm (`sbatch`) |
 | Container program | Docker | Apptainer (often called Singularity), already installed by the centre |
-| MATLAB | not needed (only for the historical profiles: A3) | not needed (only for the historical profiles: B2) |
+| You install | Docker | nothing: the centre has Apptainer |
 | You need | 16 cores, 64 GB of memory, 80 GB of free disk | an account, and scratch space of 60 GB plus 30 GB per subject |
 | The job | runs in the background on your machine | waits in the queue, then runs on a compute node |
 | Best for | one or a few subjects | many subjects |
@@ -21,21 +29,20 @@ and no MATLAB is needed; the commands below clone that branch.
 Both routes use the same pipeline, the same image and the same commands. Setting up differs
 (Part A or Part B); from the first check onwards the steps are shared (Part C).
 
-- [Part A: set up a Linux workstation](#part-a-set-up-a-linux-workstation) (steps A1 to A5)
+- [Part A: set up a Linux workstation](#part-a-set-up-a-linux-workstation) (steps A1 to A4)
 - [Part B: set up on a computing centre](#part-b-set-up-on-a-computing-centre) (steps B1 to B5)
 - [Part C: run a subject](#part-c-run-a-subject) (steps C1 to C8, both routes)
 
-**macOS has not been tried.** On Apple silicon the image runs under emulation, slowly, and
-the historical profiles need a Linux MATLAB, which a Mac does not have. Use a Linux or Windows
-machine, or a cluster.
+**macOS has not been tried.** On Apple silicon the image runs under emulation, slowly. Use a
+Linux or Windows machine, or a cluster.
 
 ### What has been run, and what has not
 
 | | Route A, Docker | Route B, Apptainer and Slurm |
 |---|---|---|
-| Fetching the image (A5, B5) | run, on WSL 2 | run |
+| Fetching the image (A4, B5) | run, on WSL 2 | run |
 | The self-test and the practice preflight (C1) | run, on WSL 2 | run |
-| A whole subject (C6) | not finished yet | run, for four datasets |
+| A whole subject (C6) | not finished yet | run, with this branch's image and Octave: one subject each of five datasets, the public a-ABCD among them |
 
 Route B is the one the validation records come from. On route A the image, the self-test
 and the preflight have been run with Docker exactly as written; a whole subject through
@@ -114,36 +121,7 @@ You should see `Hello from Docker!`. `permission denied` on Linux: log out and i
 `command not found` on Windows: Docker Desktop is not running, or its WSL integration is
 off. Install `git` too if it is missing: `sudo apt update && sudo apt install -y git`.
 
-### A3. MATLAB: only for the historical profiles
-
-**Skip this step** unless you will use a `profile.historical.conf` (C4). The resting-state
-stage (FSFast) runs its fit with Octave, which is in the image. The two historical profiles
-set `FSFAST_ENGINE=matlab` instead, to reproduce how the lab's databases were made, and take
-MATLAB from your machine: a **Linux** install (on Windows: installed *inside Ubuntu*; the
-MATLAB you have in Windows cannot be used) on `PATH`. Install it from MathWorks with your
-licence. R2018b is the version the pipeline was validated with.
-
-```bash
-which matlab
-```
-
-This must print a path, such as `/usr/local/MATLAB/R2018b/bin/matlab`. If it prints nothing,
-add MATLAB's `bin` folder to `PATH` (use your own install folder):
-
-```bash
-echo 'export PATH=/usr/local/MATLAB/R2018b/bin:$PATH' >> ~/.bashrc
-source ~/.bashrc
-```
-
-- With a historical profile, MATLAB is not optional: without it no subject finishes, the
-  structural connectome included, because the connectivity stage starts only after every
-  earlier stage (except a run for the structural connectome alone, `"sc_only"` in step C3).
-- MATLAB runs inside the container, as your user. With a network licence, set
-  `MLM_LICENSE_FILE` (for example `export MLM_LICENSE_FILE=27000@your.licence.server`)
-  before the run; the job passes it on. Whether a licence tied to one computer is accepted
-  inside the container has not been tested.
-
-### A4. Get a FreeSurfer licence and the pipeline
+### A3. Get a FreeSurfer licence and the pipeline
 
 FreeSurfer is free but wants a licence file from each user. Register at
 <https://surfer.nmr.mgh.harvard.edu/registration.html>; a file `license.txt` arrives by
@@ -161,10 +139,10 @@ cd SBCI_Pipeline_Py3
 
 Every later command is typed from this folder.
 
-### A5. Get the image
+### A4. Get the image
 
 The image is one large package with every tool the pipeline runs: FSL, ANTs, MRtrix3,
-FreeSurfer, Synb0-DISCO and Python. You fetch it once.
+FreeSurfer, Synb0-DISCO, Octave and Python. You fetch it once.
 
 ```bash
 bash workflow/get_image.sbatch
@@ -188,13 +166,12 @@ Now go to [Part C](#part-c-run-a-subject).
 
 ### B1. What to find out first
 
-Every centre is set up a little differently. Find these four things in your centre's
+Every centre is set up a little differently. Find these three things in your centre's
 documentation, or ask its help desk:
 
 | Question | Used in | Example |
 |---|---|---|
 | How do I load Apptainer (or Singularity)? | B2 | `module load apptainer` |
-| Only for the historical profiles: how do I load MATLAB, and which versions are there? | B2 | `module load matlab/2018b` |
 | Where is my large, fast storage ("scratch" or "work")? | B3 | `/work/<you>` or `/scratch/<you>` |
 | Do I need to name a partition or an account when I submit a job? | C6 | `--partition=general` |
 
@@ -210,13 +187,8 @@ which apptainer
 ```
 
 The last command must print a path. **Load the module again each time you log in**, before
-any pipeline command: the jobs take the program from the session that submits them.
-
-Only with a historical profile (`profile.historical.conf`, C4): load MATLAB too
-(`module load apptainer matlab/2018b`, your centre's names; `which apptainer matlab` must
-print two paths). Keep the version: without it a cluster may load its newest MATLAB, which
-is untested, and the job log warns. Those profiles fit FSFast with MATLAB, R2018b
-validated; every other profile uses the image's Octave.
+any pipeline command: the jobs take the program from the session that submits them. You do
+not load MATLAB, even where the centre has it: the image's Octave does that work.
 
 ### B3. Get a FreeSurfer licence and the pipeline
 
@@ -290,8 +262,7 @@ A colleague who already has `sbci-full.sif` of the same release can spare you th
 ## Part C: run a subject
 
 From here on the commands are the same on both routes. Where something differs, the two are
-shown side by side. On a cluster, remember `module load apptainer` first (with a historical
-profile, `module load apptainer matlab/2018b`).
+shown side by side. On a cluster, remember `module load apptainer` first.
 
 The guide uses a work folder called `$WORK`. Set it once per session:
 
@@ -303,8 +274,8 @@ mkdir -p $WORK
 
 ### C1. Check everything, without any data
 
-Two short checks show that the image and the pipeline work together. They need no subject,
-no FreeSurfer licence and no MATLAB.
+Two short checks show that the image and the pipeline work together. They need no subject
+and no FreeSurfer licence.
 
 **The self-test** runs the pipeline's own tools on small made-up files and checks the data
 files that came with the clone, in under a minute:
@@ -437,6 +408,10 @@ data; its page says exactly which files and JSON fields it needs.
 | a-ABCD, the public subject from C2 | [`datasets/a-abcd/`](datasets/a-abcd/README.md) | `datasets/a-abcd/profile.conf` | validated |
 | Anything else | [`datasets/generic/`](datasets/generic/README.md) | `datasets/generic/profile.conf` | untested |
 
+Use the `profile.conf` of your row. ABCD and HCP Aging / Development also have a
+`profile.historical.conf`; leave it alone unless you are adding to the lab's existing
+databases, as it needs MATLAB ([appendix](#appendix-the-historical-profiles-need-matlab)).
+
 "Validated" means a subject of that dataset has run end to end and its numbers are on
 record. The pipeline cannot tell which dataset your files are from: it uses the profile you
 name. With the generic profile, or one you changed, the run still works but tells you, in
@@ -519,9 +494,8 @@ read `pending`, with no `MISSING:` after it, and the second line should end with
 
 | You see | Meaning |
 |---|---|
-| `MISSING: matlab` after `fsfast` | A historical profile, and MATLAB is not on `PATH` (A3), or its module is not loaded (B2). |
-| `WARNING: the MATLAB at … is not R2018b` | A historical profile, and the MATLAB on `PATH` is another release (a cluster's `module load matlab` without a version may load the newest). Load R2018b (`module load matlab/2018b`, or your centre's name for it). The run goes on, with a release that is untested. |
 | `MISSING: octave-cli` after `fsfast` | The image is older than 20261205, which brought Octave: fetch the image again (`bash workflow/get_image.sbatch`). |
+| `MISSING: matlab` after `fsfast` | `sbci_local.json` names a `profile.historical.conf`. Name the `profile.conf` of your dataset instead (C3), unless you need the historical one ([appendix](#appendix-the-historical-profiles-need-matlab)). |
 | a line starting with `blocker:` or `issue:` | It names what is wrong: a file the subject lacks, a JSON field, a profile that does not fit the two correction settings or the scan's TR. Fix it and run the preflight again. |
 | a line starting with `warning:` | Something to know that does not stop the run: a profile not validated for this data, shells other than the profile expects, a tensor shell outside b = 700–1500. |
 | `…/sbci_local.json is missing` | The file is not in the input folder, or the folder's path is mistyped. |
@@ -617,3 +591,52 @@ all at once on one machine, so there, run one subject at a time.
 | run data from a dataset that is not listed | [`datasets/generic/README.md`](datasets/generic/README.md) |
 | know every option of a job script | the comment at the top of each script in `workflow/` |
 | know what is in the image | [SBCI_Images](https://github.com/sbci-brain/SBCI_Images/tree/octave-release) |
+
+---
+
+## Appendix: the historical profiles (need MATLAB)
+
+**Skip this unless you are adding subjects to one of the lab's existing ABCD or HCP Aging /
+Development databases.** Everything above runs without MATLAB.
+
+`datasets/abcd/profile.historical.conf` and `datasets/hcp-lifespan/profile.historical.conf`
+reproduce how those databases were made, so that new subjects can be pooled with them. They
+differ from `profile.conf` in their diffusion settings, and they set `FSFAST_ENGINE=matlab`:
+FSFast's fit then runs with a MATLAB from your machine instead of the image's Octave. (The two
+engines give the same FC to a few 1e-9; the historical profiles keep MATLAB because the
+databases were made with it.)
+
+What you need besides the steps above:
+
+- **A Linux MATLAB, R2018b**, the release the pipeline was validated with, on `PATH`. It runs
+  inside the container, as your user. On Windows it must be installed *inside Ubuntu*; the
+  MATLAB you have in Windows cannot be used. macOS cannot run these profiles.
+- **On a workstation**: install it from MathWorks with your licence, then check that
+  `which matlab` prints a path such as `/usr/local/MATLAB/R2018b/bin/matlab`. If it prints
+  nothing, add its `bin` folder to `PATH`:
+
+  ```bash
+  echo 'export PATH=/usr/local/MATLAB/R2018b/bin:$PATH' >> ~/.bashrc
+  source ~/.bashrc
+  ```
+
+  With a network licence, set `MLM_LICENSE_FILE` (for example
+  `export MLM_LICENSE_FILE=27000@your.licence.server`) before the run; the job passes it on.
+  Whether a licence tied to one computer is accepted inside the container has not been tested.
+- **On a cluster**: load MATLAB with Apptainer, naming the version, in every session before a
+  pipeline command: `module load apptainer matlab/2018b` (your centre's names;
+  `which apptainer matlab` must print two paths). Without a version a cluster may load its
+  newest MATLAB, which is untested.
+- **In `sbci_local.json`** (C3): name the historical profile as `"preprocessing_config"`.
+
+Without MATLAB a historical profile cannot finish a subject, the structural connectome
+included, because the connectivity stage starts only after every earlier stage (except a run
+for the structural connectome alone, `"sc_only"` in C3).
+
+What the preflight (C5) and the job log say:
+
+| You see | Meaning |
+|---|---|
+| `MISSING: matlab` after `fsfast` | MATLAB is not on `PATH`, or its module is not loaded. |
+| `WARNING: the profile sets FSFAST_ENGINE=matlab, but no matlab is on PATH` | The same, from the job: load MATLAB before submitting. |
+| `WARNING: the MATLAB at … is not R2018b` | Another MATLAB release is on `PATH`. Load R2018b (`module load matlab/2018b`, or your centre's name for it). The run goes on, with a release that is untested. |
